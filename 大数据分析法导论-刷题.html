@@ -56,6 +56,8 @@
   .pill.hint{color:#1d4ed8; background:#eaf1ff}
   .star{margin-left:auto; border:0; background:transparent; font-size:18px; cursor:pointer; line-height:1; color:#c9d1dd; padding:2px 4px}
   .star.on{color:#f0a500}
+  .delq{border:0; background:transparent; color:#b4232a; font-size:12.5px; cursor:pointer; padding:3px 6px; border-radius:6px}
+  .delq:hover{background:#fdf0ef}
 
   .stem{font-size:16.5px; white-space:pre-wrap; word-break:break-word}
   pre.code{
@@ -146,6 +148,27 @@
   .empty p{margin:6px 0}
   .empty button{margin-top:14px}
 
+  /* ---------- 录入新题 ---------- */
+  .modal{position:fixed; inset:0; z-index:60; background:rgba(15,23,42,.55); display:none; overflow:auto; padding:18px}
+  .modal.on{display:block}
+  .panel{max-width:840px; margin:12px auto 40px; background:#fff; border-radius:16px; padding:20px 22px 22px; box-shadow:0 24px 70px rgba(10,20,40,.35)}
+  .panel h3{margin:0; font-size:18px}
+  .phint{margin:6px 0 10px; font-size:13px; color:var(--muted); line-height:1.65}
+  .panel textarea{min-height:150px}
+  .row{display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-top:12px}
+  .pv{margin-top:14px; border-top:1px dashed var(--line); padding-top:12px}
+  .pvc{border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; background:#fcfdff}
+  .pvc.bad{border-color:#f0a9a3; background:#fdf7f6}
+  .pvc .t{display:flex; gap:8px; align-items:center; margin-bottom:6px; flex-wrap:wrap}
+  .pvc .t select,.pvc .t input{font:inherit; font-size:13.5px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:#fff}
+  .pvc label{display:block; font-size:12.5px; color:var(--muted); margin:8px 0 4px}
+  .pvc textarea{min-height:56px; font-family:inherit; font-size:14px}
+  .pvc textarea.popts{min-height:104px}
+  .pvc input.ans{width:150px}
+  .pvc .del{margin-left:auto; border:0; background:transparent; color:#b4232a; font-size:13px; cursor:pointer}
+  .toast{position:fixed; left:50%; bottom:96px; transform:translateX(-50%); background:#1b2330; color:#fff; padding:10px 18px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:70}
+  .toast.on{opacity:1}
+
   #printArea{display:none}
   @media print{
     body{background:#fff}
@@ -185,6 +208,7 @@
       </div>
       <div class="seg" id="secs"></div>
       <span class="spacer"></span>
+      <button class="ghost" id="btnAddQ" title="粘贴文本，自动拆成题目">录入新题</button>
       <button class="ghost" id="btnSeed" title="把截图中记录为答错的题，收进错题本">收考场错题</button>
       <button class="ghost" id="btnPrint">打印错题</button>
       <button class="ghost" id="btnExport">导出数据</button>
@@ -207,10 +231,77 @@
 
 <section id="printArea"></section>
 
+<div class="modal" id="modal">
+  <div class="panel">
+    <div style="display:flex; align-items:center; gap:10px">
+      <h3>录入新题</h3>
+      <button class="ghost" id="btnCloseModal" style="margin-left:auto">关闭</button>
+    </div>
+    <p class="phint">把题目整段粘进来，可以一次粘很多题。程序按「题号 / A. B. C. D. 选项 / 答案：/ 解析：」自动拆开，拆错了可以在下面直接改。<br>
+      判断题答案写「正确 / 错误」或 A / B；多选题答案写成一串字母，比如 <code>答案：BCD</code>；填空题没有选项，答案直接写。</p>
+    <textarea id="pasteArea" placeholder="示例（可以一次粘好几题）：
+
+3. 自2009年以来，万维网最主要的编码形式是（  ）。
+A. UTF-8
+B. UTF-16
+C. GB2312
+D. ASCII
+答案：A
+解析：UTF-8 兼容 ASCII，能表示全部 Unicode 字符。"></textarea>
+    <div class="row">
+      <button class="primary" id="btnParse">解析文本</button>
+      <button class="ghost" id="btnClearPaste">清空</button>
+      <span class="tip" id="parseMsg"></span>
+    </div>
+    <div id="preview"></div>
+    <div class="row" id="saveRow" style="display:none">
+      <button class="primary" id="btnSaveAll">全部加入题库</button>
+      <span class="tip">加入后归到「我的题」分段，可随时删除</span>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
 <script>
 const META = {"title": "大数据分析法导论 · 刷题", "source": "2026-11-27 考试截图整理", "storageKey": "bdq_v1", "total": 83, "sections": ["单选", "多选", "判断", "填空", "程序改错", "程序填空"], "gaps": ["判断第4题"]};
-const QUESTIONS = [{"id":"s1-1","sec":"单选","no":1,"type":"single","tag":"计算机网络","stem":"当某台计算机发生故障时，其他计算机可以接管其任务，这体现了计算机网络的（    ）功能。","options":[{"key":"A","text":"数据通信"},{"key":"B","text":"资源共享"},{"key":"C","text":"提高系统的可靠性和可用性"},{"key":"D","text":"分布式处理"}],"answer":"C","explain":"网络里任务可以由多台主机承担，一台宕机后别的机器顶上，服务不中断——这正是“可靠性/可用性”。A 数据通信是传输数据；B 资源共享是共享硬件、软件和数据；D 分布式处理是把一个任务拆开并行算，强调的是算力，不是容错。"},{"id":"s1-2","sec":"单选","no":2,"type":"single","tag":"域名系统","stem":"为了提高域名服务器的可靠性，DNS系统通常采用哪种方式？（    ）。","options":[{"key":"A","text":"单台服务器运行"},{"key":"B","text":"主辅域名服务器复制数据"},{"key":"C","text":"只使用根域名服务器"},{"key":"D","text":"以上都不是"}],"answer":"B","explain":"DNS 用主（primary）+ 辅（secondary）服务器结构，主服务器把区域数据复制给辅助服务器；主服务器故障时辅助服务器照常应答。单台运行恰恰是单点故障；根服务器只做顶级域委派。"},{"id":"s1-3","sec":"单选","no":3,"type":"single","tag":"字符编码","stem":"自2009年以来，万维网最主要的编码形式是（    ）。","options":[{"key":"A","text":"UTF-8"},{"key":"B","text":"UTF-16"},{"key":"C","text":"GB2312"},{"key":"D","text":"ASCII"}],"answer":"A","explain":"UTF-8 向下兼容 ASCII、能表示全部 Unicode 字符，且对英文几乎不增加体积，2009 年前后已成为 Web 事实上的首选编码。GB2312 只覆盖简体中文；ASCII 只有 128 个字符。"},{"id":"s1-4","sec":"单选","no":4,"type":"single","tag":"网络分类","stem":"作用范围一般是一个城市，作用距离约为5到50公里的网络是（    ）。","options":[{"key":"A","text":"广域网（WAN）"},{"key":"B","text":"城域网（MAN）"},{"key":"C","text":"局域网（LAN）"},{"key":"D","text":"个人区域网（PAN）"}],"answer":"B","explain":"按覆盖范围：PAN 约 10 米内，LAN 一栋楼/一个园区（几公里内），MAN 一个城市（5–50 公里），WAN 跨城市甚至跨国。"},{"id":"s1-5","sec":"单选","no":5,"type":"single","tag":"数据与信息","stem":"信息是经过（    ）并赋予背景的数据。","options":[{"key":"A","text":"存储"},{"key":"B","text":"编码"},{"key":"C","text":"加工、组织"},{"key":"D","text":"传输"}],"answer":"C","explain":"数据是原始的记录，信息是数据经过加工、组织并放到特定背景下、能支撑判断的结果。存储和传输只是搬运，编码是表示形式，都不产生“意义”。"},{"id":"s1-6","sec":"单选","no":6,"type":"single","tag":"汉字编码","stem":"区位码难以推广使用的主要原因是（    ）。","options":[{"key":"A","text":"重码率高"},{"key":"B","text":"难于记忆"},{"key":"C","text":"输入速度慢"},{"key":"D","text":"不支持繁体字"}],"answer":"B","explain":"区位码用四位数字（区号+位号）定位一个汉字，优点是几乎无重码，缺点是要死记四位数，普通人根本记不住，所以难以推广。A 恰好说反了。"},{"id":"s1-7","sec":"单选","no":7,"type":"single","tag":"Unicode","stem":"Unicode（万国码）的核心目标是？","options":[{"key":"A","text":"压缩文本存储空间"},{"key":"B","text":"给全世界每个字符分配唯一编号（码点）"},{"key":"C","text":"提高网络传输速度"},{"key":"D","text":"替代所有编程语言"}],"answer":"B","explain":"Unicode 只做一件事：给世界上每个字符一个唯一编号（码点，如“中”是 U+4E2D）。UTF-8/UTF-16 才是把这个编号存成字节的编码方案。"},{"id":"s1-8","sec":"单选","no":8,"type":"single","tag":"HTTP","stem":"HTTP协议是一种？（    ）。","options":[{"key":"A","text":"请求/应答协议"},{"key":"B","text":"面向连接协议"},{"key":"C","text":"无连接协议"},{"key":"D","text":"可靠传输协议"}],"answer":"A","explain":"HTTP 的工作方式是客户端发请求、服务器回响应，属于请求/应答（请求-响应）式协议。面向连接、可靠传输是 TCP 的特征，HTTP 自己不提供这些保证。"},{"id":"s1-9","sec":"单选","no":9,"type":"single","tag":"大数据特征","stem":"关于大数据的“真实性（Veracity）”，下列说法正确的是（    ）。","options":[{"key":"A","text":"大数据不需要考虑数据的质量"},{"key":"B","text":"大数据的真实性要求数据必须全部来自官方渠道"},{"key":"C","text":"在大数据环境下，确保数据的真实可靠对于后续决策至关重要"},{"key":"D","text":"真实性是所有大数据都具备的固有属性"}],"answer":"C","explain":"Veracity 指数据的真实、准确、可信程度。数据噪声、缺失、造假在大数据里很常见，所以它是要靠治理去争取的，不是“固有属性”；也不等于“只能来自官方渠道”。"},{"id":"s1-10","sec":"单选","no":10,"type":"single","tag":"大数据来源","stem":"大数据产生的主要来源不包括（    ）。","options":[{"key":"A","text":"个人社交与互联网行为数据"},{"key":"B","text":"机器生成与工业传感数据"},{"key":"C","text":"企业运营与商业活动数据"},{"key":"D","text":"传统纸质档案数据"}],"answer":"D","explain":"大数据的三大来源是“人”（社交、搜索、交易行为）、“机”（传感器、日志、IoT）、“企”（业务系统、ERP、交易记录）。纸质档案要数字化才有数据量，本身不是大数据来源。"},{"id":"s1-11","sec":"单选","no":11,"type":"single","tag":"ASCII","stem":"在标准ASCII码表中，大写字母‘B’的ASCII码值是（    ）。","options":[{"key":"A","text":"65"},{"key":"B","text":"66"},{"key":"C","text":"97"},{"key":"D","text":"98"}],"answer":"B","explain":"大写 A=65，往后依次递增，B=66。小写 a=97、b=98，比大写的对应字母大 32。"},{"id":"s1-12","sec":"单选","no":12,"type":"single","tag":"数制","stem":"计算机采用二进制的主要原因是（    ）。","options":[{"key":"A","text":"人们习惯使用二进制"},{"key":"B","text":"物理实现简单、稳定"},{"key":"C","text":"二进制占用空间小"},{"key":"D","text":"二进制运算速度快于十进制"}],"answer":"B","explain":"二进制只有 0 和 1，正好对应电路的通/断、高/低电平，器件容易做得简单、稳定、抗干扰，这是采用二进制的根本原因。"},{"id":"s1-13","sec":"单选","no":13,"type":"single","tag":"模型蒸馏","stem":"关于模型蒸馏的成本优势，下列说法正确的是？","options":[{"key":"A","text":"蒸馏后的小模型成本更高"},{"key":"B","text":"蒸馏后的小模型推理成本远低于大模型，让AI从“奢侈品”变成“日用品”"},{"key":"C","text":"蒸馏不改变推理成本"},{"key":"D","text":"蒸馏后的小模型不需要任何计算资源"}],"answer":"B","explain":"蒸馏是“大模型当老师、小模型当学生”，把能力压进小模型。参数量小、显存和算力需求低，单次推理成本大幅下降，才可能大规模上线；但小模型仍需计算资源，只是少得多。"},{"id":"s1-14","sec":"单选","no":14,"type":"single","tag":"微调","stem":"微调最核心的比喻是？","options":[{"key":"A","text":"考前死记硬背"},{"key":"B","text":"针对特定岗位的“岗前培训”"},{"key":"C","text":"考试开卷查阅"},{"key":"D","text":"抄学霸的解题思路"}],"answer":"B","explain":"微调是拿预训练好的通用模型，再用本领域数据“再训练”一下，让它适应具体岗位——所以是“岗前培训”。开卷查阅对应 RAG，死记硬背对应预训练。"},{"id":"s1-15","sec":"单选","no":15,"type":"single","tag":"RAG","stem":"RAG最核心的比喻是？","options":[{"key":"A","text":"考前死记硬背"},{"key":"B","text":"岗前培训"},{"key":"C","text":"考试开卷查阅"},{"key":"D","text":"抄学霸的解题思路"}],"answer":"C","explain":"RAG（检索增强生成）= 回答前先去外部知识库“查资料”，把查到的内容塞进上下文再作答，对应“开卷考试”。它的好处是知识可更新、可溯源，不必改模型参数。"},{"id":"s1-16","sec":"单选","no":16,"type":"single","tag":"模型蒸馏","stem":"模型蒸馏最核心的比喻是？","options":[{"key":"A","text":"考试开卷查阅"},{"key":"B","text":"博士生导师带小学生，把毕生绝学提炼成“精华笔记”传给小学生"},{"key":"C","text":"考前死记硬背"},{"key":"D","text":"岗前培训"}],"answer":"B","explain":"蒸馏是让大模型（老师）把自己的输出分布教给小模型（学生），学生学到的是“浓缩后的判断方式”，所以是导师把绝学提炼成精华笔记。"},{"id":"s1-17","sec":"单选","no":17,"type":"single","tag":"Transformer","stem":"下列关于自注意力机制的说法，错误的是？","options":[{"key":"A","text":"自注意力是Transformer架构的核心组件"},{"key":"B","text":"自注意力是GPT、DeepSeek等大模型的基础"},{"key":"C","text":"自注意力机制只能处理单个句子，不能处理长文档"},{"key":"D","text":"自注意力机制让模型能捕捉长距离依赖"}],"answer":"C","explain":"自注意力恰恰擅长长文本：每个词都能直接和序列里任意位置的其他词算相关性，不受距离限制，这也是长上下文窗口的基础。说它“只能处理单个句子”是错的。"},{"id":"s1-18","sec":"单选","no":18,"type":"single","tag":"模型参数","stem":"在公式“y = ax + b”中，a和b是参数。大模型的参数数量与这个公式相比？","options":[{"key":"A","text":"大模型也只有2个参数，和这个公式一样"},{"key":"B","text":"大模型的参数比这个公式少"},{"key":"C","text":"大模型有数千亿个参数，相当于在超高维度的参数空间中学习一个极其复杂的映射（原图此处被裁断）"},{"key":"D","text":"大模型的参数和这个公式完全没有关系"}],"answer":"C","explain":"线性回归只有 2 个待定参数，而大模型动辄千亿级参数，等于在一个极高维的空间里拟合一个极其复杂的函数。本质相同（都是用参数描述输入到输出的映射），量级天差地别。"},{"id":"s1-19","sec":"单选","no":19,"type":"single","tag":"微调","stem":"微调的本质是？","options":[{"key":"A","text":"删除模型原有参数"},{"key":"B","text":"把训练数据复制进模型"},{"key":"C","text":"在已有参数基础上继续做精细调节"},{"key":"D","text":"随机初始化参数"}],"answer":"C","explain":"微调（fine-tuning）不是从零训练，而是在预训练权重的基础上，用少量领域数据继续做梯度更新，把参数往任务方向微调一点点。"},{"id":"s1-20","sec":"单选","no":20,"type":"single","tag":"模型蒸馏","stem":"模型蒸馏中，学生模型从软标签中学到的主要是？","options":[{"key":"A","text":"非黑即白的结论"},{"key":"B","text":"训练数据的原始文本"},{"key":"C","text":"教师模型对世界“模糊的认知方式”和丰富的暗知识"},{"key":"D","text":"教师模型的参数数量"}],"answer":"C","explain":"硬标签只告诉你“答案是猫”，软标签告诉你“90% 像猫、8% 像狗、2% 像兔子”——这种类间相似性就是“暗知识”，学生模型学到的正是这种更细腻的判断方式。"},{"id":"s1-21","sec":"单选","no":21,"type":"single","tag":"大模型产品","stem":"Kimi 在发布初期，吸引广泛关注的核心亮点是？","options":[{"key":"A","text":"长文本处理（拥有100万Token上下文窗口）"},{"key":"B","text":"图像生成"},{"key":"C","text":"语音合成"},{"key":"D","text":"视频剪辑"}],"answer":"A","explain":"Kimi 出圈靠的是超长上下文——早期 20 万汉字，后来做到百万级 Token，能整本小说、整套财报一次性读进去。"},{"id":"s1-22","sec":"单选","no":22,"type":"single","tag":"提示词","stem":"“提问质量决定回答质量”这一原则强调的是？","options":[{"key":"A","text":"AI的输出质量取决于用户提问的质量，提示词是关键"},{"key":"B","text":"模型性能决定一切"},{"key":"C","text":"用户无需学习提问技巧"},{"key":"D","text":"回答质量与问题无关"}],"answer":"A","explain":"同一个模型，问法不同结果天差地别：交代角色、目标、约束、格式、示例，输出质量立刻上一个台阶。所以提示词工程才有意义。"},{"id":"s1-23","sec":"单选","no":23,"type":"single","tag":"AI应用","stem":"尚未拿到数据但有研究想法（如研究大学生消费行为）时，可以让 AI 帮你做的事情是（　）。","options":[{"key":"A","text":"直接编造一份调研结果"},{"key":"B","text":"设计指标体系和调查问卷"},{"key":"C","text":"替你向同学发放问卷"},{"key":"D","text":"替你撰写研究结论"}],"answer":"B","explain":"在“还没数据”的阶段，AI 能帮你把研究设计做扎实：拆维度、定指标、出问卷、算样本量。编数据、代发问卷、替你下结论都属于越界或造假。"},{"id":"s1-24","sec":"单选","no":24,"type":"single","tag":"Python","stem":"阅读以下代码，执行后 grade_count 字典中存储的内容是（　）。\n\ngrades = ['优秀', '良好', '优秀', '及格', '优秀']\ngrade_count = {}\nfor grade in grades:\n    grade_count[grade] = grade_count.get(grade, 0) + 1","options":[{"key":"A","text":"{'优秀': 3, '良好': 1, '及格': 1}"},{"key":"B","text":"{'优秀': 1, '良好': 1, '及格': 1}"},{"key":"C","text":"{'优秀': 4, '良好': 2, '及格': 2}"},{"key":"D","text":"{'优秀': 3, '良好': 1, '及格': 1, '不及格': 0}"}],"answer":"A","explain":"get(grade, 0) 表示“取不到就当 0”，每遇到一次就 +1，所以这是标准的计数写法：优秀出现 3 次、良好 1 次、及格 1 次。字典只会记录出现过的键，'不及格' 从未出现，不会凭空多出这一项。","examChoice":"D"},{"id":"s1-25","sec":"单选","no":25,"type":"single","tag":"Python","stem":"以下代码的输出结果是什么？（　）\nfor i in \"hello\":\n    if i == 'l':\n        continue\n    print(i, end=\"\")","options":[{"key":"A","text":"hello"},{"key":"B","text":"he"},{"key":"C","text":"heo"},{"key":"D","text":"helo"}],"answer":"C","explain":"continue 只跳过本次循环剩下的语句，不结束循环。遍历 h-e-l-l-o，遇到两个 l 都跳过不打印，其余照打，得到 heo。若换成 break，才会在第一个 l 处直接结束。"},{"id":"s1-26","sec":"单选","no":26,"type":"single","tag":"Python","stem":"IDLE在Python学习环境中的定位是？","options":[{"key":"A","text":"Python自带的集成开发环境"},{"key":"B","text":"一种数据库"},{"key":"C","text":"一个网站"},{"key":"D","text":"一款办公软件"}],"answer":"A","explain":"IDLE 是 Python 官方安装包里自带的轻量 IDE，带交互式解释器、编辑器和调试器，装完 Python 就有，适合入门练手。"},{"id":"s1-27","sec":"单选","no":27,"type":"single","tag":"HTML结构","stem":"在HTML片段<div><p>第一段</p><p>第二段</p></div>中，两个p标签之间的关系是？","options":[{"key":"A","text":"兄弟关系"},{"key":"B","text":"父子关系"},{"key":"C","text":"嵌套关系"},{"key":"D","text":"无关系"}],"answer":"A","explain":"两个 p 都直接挂在 div 下面、彼此不包含，属于同一个父元素下的同级节点，即兄弟（sibling）关系。div 与 p 之间才是父子关系。"},{"id":"s1-28","sec":"单选","no":28,"type":"single","tag":"提示词","stem":"“信息决定质量”原则的含义是？","options":[{"key":"A","text":"AI的质量取决于服务器性能"},{"key":"B","text":"提示词中的信息量直接决定AI输出代码的质量"},{"key":"C","text":"信息越多网速越快"},{"key":"D","text":"信息量与输出质量无关"}],"answer":"B","explain":"“信息决定质量”说的是：你在提示词里给足背景（数据、格式、约束、示例），AI 才能产出可用结果。信息不足，模型只能靠猜，输出自然泛泛。"},{"id":"s1-29","sec":"单选","no":29,"type":"single","tag":"数据伦理","stem":"某电商平台禁止未经授权的自动爬虫访问其商品价格页面，但小明编写爬虫绕过该限制，每日爬取全站商品价格数据并用于市场分析。这种行为属于（    ）。","options":[{"key":"A","text":"合法行为，因为商品价格属于公开信息"},{"key":"B","text":"合法行为，但应遵守robots协议的限制"},{"key":"C","text":"违法行为，但仅限于商业用途"},{"key":"D","text":"违法行为，违反了网站的使用条款"}],"answer":"D","explain":"价格公开 ≠ 允许绕过技术措施批量抓取。平台已在服务条款里禁止未经授权的自动访问，绕过限制去抓，属于违约甚至不正当竞争，是违法行为，与是否商用无关。","examChoice":"D"},{"id":"s1-30","sec":"单选","no":30,"type":"single","tag":"robots协议","stem":"关于遵守robots.txt协议与法律的关系，正确的理解是？","options":[{"key":"A","text":"只要遵守robots.txt就无需遵守其他法律法规"},{"key":"B","text":"遵守robots.txt是基本约定，同时仍须遵守相关法律法规"},{"key":"C","text":"robots.txt的法律效力高于宪法"},{"key":"D","text":"robots.txt与爬虫无关"}],"answer":"B","explain":"robots.txt 是网站与爬虫之间的行业约定（技术约定），不是法律。遵守它只是底线礼貌；抓什么、怎么用，还要受《网络安全法》《个人信息保护法》《反不正当竞争法》等约束。"},{"id":"s1-31","sec":"单选","no":31,"type":"single","tag":"HTML结构","stem":"在HTML文档片段中，'<div class=\"news\"><h2>标题</h2><p>内容</p></div>'的标签嵌套层级关系是？","options":[{"key":"A","text":"div包含h2，h2包含p"},{"key":"B","text":"div包含h2和p，h2和p为同级"},{"key":"C","text":"h2包含div和p"},{"key":"D","text":"div、h2、p均为独立标签"}],"answer":"B","explain":"h2 和 p 都在 div 内部，且彼此的闭合标签先后分开，互不嵌套，所以是 div 的并列子元素。判断层级看闭合顺序：h2 在 p 之前就已经 </h2> 闭合了。"},{"id":"s1-32","sec":"单选","no":32,"type":"single","tag":"网络爬虫","stem":"以下哪项不是网络爬虫的核心优势？","options":[{"key":"A","text":"自动批量访问网页"},{"key":"B","text":"快速提取特定信息"},{"key":"C","text":"结构化存储数据"},{"key":"D","text":"无需遵守网站协议"}],"answer":"D","explain":"爬虫的优势是自动化、批量化、能按规则提取并结构化存储。“无需遵守网站协议”根本不是优势，而是违规——恰恰是爬虫使用中最要守的边界。","examChoice":"B"},{"id":"s1-33","sec":"单选","no":33,"type":"single","tag":"文本分析","stem":"文本情感分析最典型的应用场景是？","options":[{"key":"A","text":"舆情监测"},{"key":"B","text":"数据清洗"},{"key":"C","text":"回归预测"},{"key":"D","text":"频数统计"}],"answer":"A","explain":"情感分析判断文本的正负倾向，最典型用途是舆情监测（口碑、评论、突发事件情绪）、产品评价分析、客服质检等。"},{"id":"s1-34","sec":"单选","no":34,"type":"single","tag":"SnowNLP","stem":"SnowNLP进行情感分析所基于的算法是？","options":[{"key":"A","text":"决策树"},{"key":"B","text":"朴素贝叶斯分类器"},{"key":"C","text":"K均值聚类"},{"key":"D","text":"主成分分析"}],"answer":"B","explain":"SnowNLP 内置的是朴素贝叶斯（Naive Bayes）分类模型，用已标注语料训练出“正面/负面”的概率判断，属于有监督分类，不是聚类或降维。"},{"id":"s1-35","sec":"单选","no":35,"type":"single","tag":"分词","stem":"中文句子'研究生院招生简章发布'若错误分词为'研究/生院/招生/简章/发布'，会导致什么问题？","options":[{"key":"A","text":"语义理解错误"},{"key":"B","text":"文本长度增加"},{"key":"C","text":"处理效率降低"},{"key":"D","text":"存储空间占用增大"}],"answer":"A","explain":"“研究生院”被切成“研究/生院”，词义完全变了，下游的词向量、情感、检索全部跟着错。分词是中文处理的第一步，切错就是语义错。"},{"id":"s1-36","sec":"单选","no":36,"type":"single","tag":"停用词","stem":"停用词的典型构成是？","options":[{"key":"A","text":"标点符号、语气助词、连词等无实际语义的高频词"},{"key":"B","text":"专业领域核心术语"},{"key":"C","text":"低频生僻词"},{"key":"D","text":"数字和日期"}],"answer":"A","explain":"停用词是“出现得多、但对主题没信息量”的词：的、了、吗、和、以及、标点等。专业术语恰恰是最要保留的关键词。","examChoice":"A"},{"id":"s1-37","sec":"单选","no":37,"type":"single","tag":"人机协作","stem":"人机协作完成文本分析的本质是？","options":[{"key":"A","text":"AI主导一切"},{"key":"B","text":"人类只做旁观者"},{"key":"C","text":"技术是手段，人的判断力才是核心"},{"key":"D","text":"人机互相竞争"}],"answer":"C","explain":"AI 擅长批量、快速、模式识别，但不懂业务语境、不会为结论负责；定问题、判对错、下结论仍然靠人，所以“技术是手段、判断力是核心”。","examChoice":"C"},{"id":"s1-38","sec":"单选","no":38,"type":"single","tag":"停用词","stem":"停用词判断的主要依据是什么？","options":[{"key":"A","text":"词汇的信息量大小"},{"key":"B","text":"词汇在文本中出现的频次"},{"key":"C","text":"词汇的字母数量"},{"key":"D","text":"词汇的拼音首字母"}],"answer":"B","explain":"工程上判断停用词主要看词频：高频且几乎不承载主题信息的词（的、是、和）先剔除。信息量低是它们被剔除的原因，可操作的判据还是频次。"},{"id":"s1-39","sec":"单选","no":39,"type":"single","tag":"回归分析","stem":"提升回归模型效果的优化角度包括？","options":[{"key":"A","text":"删除所有自变量"},{"key":"B","text":"增加自变量、优化模型结构（如对数变换、一阶差分）"},{"key":"C","text":"减少数据量"},{"key":"D","text":"增大显著性水平数值"}],"answer":"B","explain":"提升回归拟合的两条主路：加有用的自变量（特征）、改模型形式（对数变换、差分处理趋势与异方差）。删光自变量、减数据、放大显著性水平都只会让模型更差或更假。"},{"id":"s1-40","sec":"单选","no":40,"type":"single","tag":"AI素养","stem":"对AI输出的数据分析结论，“信任但验证”的态度意味着？","options":[{"key":"A","text":"AI的输出必然完全正确"},{"key":"B","text":"AI的输出完全不可信"},{"key":"C","text":"验证工作可以交给AI自己完成"},{"key":"D","text":"AI能力强大，其结论仍需人工检验和批判性审视"}],"answer":"D","explain":"AI 会编造数据、算错、把相关性说成因果。“信任但验证”= 用它提速，但关键数字、逻辑、来源都要人工复核，且不能让 AI 自己给自己打分。"},{"id":"s1-41","sec":"单选","no":41,"type":"single","tag":"回归分析","stem":"模型优化后R²提升，说明？","options":[{"key":"A","text":"样本量变大"},{"key":"B","text":"自变量个数减少"},{"key":"C","text":"数据来源更权威"},{"key":"D","text":"新模型对因变量变异的解释能力更强"}],"answer":"D","explain":"R²（决定系数）衡量模型能解释因变量变异的比例，变大说明解释力增强。注意：R² 会随自变量增加而虚高，比较时更该看调整后 R²。"},{"id":"s1-42","sec":"单选","no":42,"type":"single","tag":"数据分析","stem":"若怀疑AI发现的数据异常（如消费水平系统性上移）源于统计口径变化，最直接的验证方法是？","options":[{"key":"A","text":"增加样本量重新估计模型"},{"key":"B","text":"更换回归模型的形式"},{"key":"C","text":"延长模型的训练期"},{"key":"D","text":"核实官方统计口径的调整说明"}],"answer":"D","explain":"怀疑“口径变了”就去查口径：翻统计部门的方法制度、指标解释、修订说明。这是最直接、也最便宜的一步；加样本、换模型都绕开了真正的问题。","examChoice":"A"},{"id":"s1-43","sec":"单选","no":43,"type":"single","tag":"描述统计","stem":"描述性统计分析的三大度量维度是？","options":[{"key":"A","text":"集中趋势、离散程度、分布形态"},{"key":"B","text":"均值、方差、图表"},{"key":"C","text":"采集、清洗、建模"},{"key":"D","text":"提问、分析、汇报"}],"answer":"A","explain":"描述统计三个维度：集中趋势（均值、中位数、众数）、离散程度（方差、标准差、极差）、分布形态（偏度、峰度）。B 把指标和呈现方式混在一起了。"},{"id":"s1-44","sec":"单选","no":44,"type":"single","tag":"AI素养","stem":"使用AI辅助检索资料时，最需要警惕的风险是（  ）。","options":[{"key":"A","text":"不能处理中文材料"},{"key":"B","text":"无法整理文档格式"},{"key":"C","text":"检索速度偏慢"},{"key":"D","text":"生成不存在的政策或文献"}],"answer":"D","explain":"AI 会“一本正经地编”：伪造文件名、文号、作者、页码，甚至编出不存在的政策。引用前必须回到原始出处核对，这是用 AI 查资料的第一纪律。"},{"id":"s1-45","sec":"单选","no":45,"type":"single","tag":"文档排版","stem":"关于提高论文排版效率的正确理念是（  ）。","options":[{"key":"A","text":"全部手工逐项设置才可靠"},{"key":"B","text":"取消目录以简化流程"},{"key":"C","text":"自动排版提效、人工把关质量"},{"key":"D","text":"完全依赖AI，无需人工介入"}],"answer":"C","explain":"用样式、多级列表、自动目录、域代码把重复劳动交给工具，人负责检查格式规范、编号连续、图表对应——提效但不失控。"},{"id":"s1-46","sec":"单选","no":46,"type":"single","tag":"文档排版","stem":"“下一页”分节符与“连续”分节符的主要区别是（  ）。","options":[{"key":"A","text":"“下一页”只分页、不分节"},{"key":"B","text":"“连续”会强制分页"},{"key":"C","text":"“下一页”不改变页面设置"},{"key":"D","text":"“下一页”在分节的同时强制分页，在下一页开始新的节"}],"answer":"D","explain":"“下一页”分节符 = 断开+跳到下一页开新节，两节可以有独立的页眉、页码、纸张方向；分页符只分页不分节，页面设置仍然共享。"},{"id":"s1-47","sec":"单选","no":47,"type":"single","tag":"Python","stem":"for循环的作用是（  ）。","options":[{"key":"A","text":"定义函数"},{"key":"B","text":"依次遍历某个结构中的每个元素"},{"key":"C","text":"打开文件"},{"key":"D","text":"声明变量"}],"answer":"B","explain":"for 是遍历循环：把列表、字符串、字典、range 等结构里的元素一个个取出来处理。定义函数用 def，打开文件用 open。"},{"id":"s2-1","sec":"多选","no":1,"type":"multi","tag":"大数据特征","stem":"以下属于大数据5v特征的有？","options":[{"key":"A","text":"可视化（Visualization）"},{"key":"B","text":"大量（Volume）"},{"key":"C","text":"高速（Velocity）"},{"key":"D","text":"多样（Variety）"}],"answer":["B","C","D"],"explain":"5V = Volume（大量）、Velocity（高速）、Variety（多样）、Veracity（真实性）、Value（价值）。可视化是一种呈现手段，不在 5V 之列。"},{"id":"s2-2","sec":"多选","no":2,"type":"multi","tag":"网络体系结构","stem":"TCP/IP四层体系结构包括的层次有？","options":[{"key":"A","text":"应用层"},{"key":"B","text":"传输层"},{"key":"C","text":"表示层"},{"key":"D","text":"网络接口层"}],"answer":["A","B","D"],"explain":"TCP/IP 四层是应用层、传输层、网络层（网际层）、网络接口层。表示层属于 OSI 七层参考模型，TCP/IP 里没有单独一层。"},{"id":"s2-3","sec":"多选","no":3,"type":"multi","tag":"大模型基础","stem":"关于模型参数的基本性质，以下说法正确的有？","options":[{"key":"A","text":"参数是模型内部可调节的数字（权重和偏置）"},{"key":"B","text":"参数是通过训练学习得到的"},{"key":"C","text":"参数量是衡量模型规模的核心指标"},{"key":"D","text":"参数就是训练数据本身"}],"answer":["A","B","C"],"explain":"参数是模型内部的权重和偏置，由训练数据“学”出来，参数量（如 7B、70B）是衡量模型规模的核心指标。训练数据是输入，参数是学到的结果，两者不是一回事。","examChoice":"AB"},{"id":"s2-4","sec":"多选","no":4,"type":"multi","tag":"描述统计","stem":"描述统计基础指令模板要求 AI 输出的内容包括（  ）。","options":[{"key":"A","text":"数值型列的平均值、中位数、标准差、最大值、最小值"},{"key":"B","text":"分类型列的频数分布"},{"key":"C","text":"两到三句话的总体特征总结"},{"key":"D","text":"每个人的原始成绩明细"}],"answer":["A","B","C"],"explain":"模板要的是“概括”：数值列的集中/离散指标、分类列的频数分布、再加一段人话总结。罗列每个人的原始明细既冗余又没信息量。"},{"id":"s2-5","sec":"多选","no":5,"type":"multi","tag":"Python","stem":"以下可以用于条件判断的运算符有（  ）。","options":[{"key":"A","text":">="},{"key":"B","text":"<="},{"key":"C","text":"=="},{"key":"D","text":"!="}],"answer":["A","B","C","D"],"explain":"四个都是比较运算符，结果都是布尔值，都能放进 if/while 的条件里。（若你们课件只把 ==、!= 列为“条件判断运算符”，以课件口径为准，这题有争议。）","examChoice":"CD"},{"id":"s2-6","sec":"多选","no":6,"type":"multi","tag":"回归分析","stem":"关于残差的分析，以下说法正确的有？","options":[{"key":"A","text":"残差=观测值-预测值，正值表示模型低估"},{"key":"B","text":"残差绝对值越大说明模型拟合越好"},{"key":"C","text":"残差的系统性分布可揭示模型未捕捉的结构性变化"},{"key":"D","text":"残差随机分布表明模型设定合理"}],"answer":["A","C","D"],"explain":"残差 = 实际值 − 预测值，为正说明实际比预测高，即模型低估。残差绝对值大说明拟合差（B 说反了）。残差若能看出趋势或分段偏移，说明模型漏了结构；随机分布则是模型设定合理的信号。","examChoice":"CD"},{"id":"s2-7","sec":"多选","no":7,"type":"multi","tag":"文档排版","stem":"关于分页符，下列说法正确的有（  ）。","options":[{"key":"A","text":"在某个特定位置实现强制分页"},{"key":"B","text":"不能通过组合键插入"},{"key":"C","text":"可单击“插入”选项卡→“分页”→“分页符”按钮插入"},{"key":"D","text":"可以把文档分为两节，使前后两部分页面设置不同"}],"answer":["A","C"],"explain":"分页符的作用就是在指定位置强制换页，用“插入→分页→分页符”或 Ctrl+Enter 都行，所以 B 错。要让前后页面设置不同（页眉、页码、纸张方向）得用分节符，分页符做不到，D 也错。"},{"id":"s3-1","sec":"判断","no":1,"type":"judge","tag":"汉字编码","stem":"一个汉字的机内码在计算机中只占用1个字节。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"汉字机内码一般占 2 个字节：国标码两个字节各加 80H 得到，用来在机器内部区分汉字和 ASCII（ASCII 最高位为 0，机内码最高位为 1）。1 个字节装不下一个汉字。","examChoice":"F"},{"id":"s3-2","sec":"判断","no":2,"type":"judge","tag":"汉字编码","stem":"GB2312-80中，汉字“啊”的机内码为B0A1H。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"“啊”是 GB2312 的第一个汉字，区位码 1601（区 16、位 01）。区位码转国标码：区号、位号各加 20H → 3021H；国标码转机内码再加 80H → B0A1H。"},{"id":"s3-3","sec":"判断","no":3,"type":"judge","tag":"汉字编码","stem":"汉字的国标码（交换码）用于不同计算机系统之间交换汉字信息。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"国标码又叫交换码，标准名称是 GB2312 信息交换用汉字编码，设计目的就是在不同系统、不同设备之间交换汉字信息。机内码才是机器内部存储用的。","examChoice":"T"},{"id":"s3-5","sec":"判断","no":5,"type":"judge","tag":"词向量","stem":"在词向量空间中，语义相近的词，其向量距离通常更近。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"词向量把词映射到连续空间，训练目标就是“上下文相似的词向量相近”，所以语义接近的词距离更近（余弦相似度更高），这也是“国王−男人+女人≈女王”能成立的原因。"},{"id":"s3-6","sec":"判断","no":6,"type":"judge","tag":"RAG","stem":"RAG适合处理私有数据，知识库可以部署在本地，机密数据永不离开本地服务器。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"RAG 的检索库可以完全部署在内网/本地，只有检索到的片段会进上下文。相比微调（要把数据喂进训练），它更容易做到“数据不出域”，所以适合私有、涉密场景。"},{"id":"s3-7","sec":"判断","no":7,"type":"judge","tag":"大模型","stem":"大模型的对话没有记忆，每次提问都要把全部背景重新说一遍。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"模型本身是无状态的，不会“记住”上一次调用。你感觉它记得，是因为客户端把历史对话一起塞进了这次请求的上下文。一旦超出上下文窗口或换了会话，它就真的不知道了。"},{"id":"s3-8","sec":"判断","no":8,"type":"judge","tag":"数据质量","stem":"“垃圾进，垃圾出”（GIGO）说明：输入数据有问题，再强的算法也只能输出错误结论。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"GIGO = Garbage In, Garbage Out。算法只是放大器，数据有偏、有错、有缺失，模型会把错误放大得更像“结论”，所以数据清洗和口径核对永远排在建模之前。"},{"id":"s3-9","sec":"判断","no":9,"type":"judge","tag":"Python","stem":"列表中可以存放不同数据类型的元素，如 [1, “hello”, 3.14] 是合法列表。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"Python 的 list 是异构容器，元素类型可以不同，长度可变，用方括号定义。这一点和 C 语言的数组（同类型、定长）不一样。"},{"id":"s3-10","sec":"判断","no":10,"type":"judge","tag":"网络爬虫","stem":"爬虫程序中整体逻辑（请求→解析→提取→保存）相对稳定，最脆弱的是与网页结构绑定的选择器。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"“请求—解析—提取—保存”这套骨架几年都不变；但网页一改版，class 名、DOM 层级一变，用 XPath/CSS 选择器写死的提取规则立刻失效——这是爬虫维护的主要成本来源。","examChoice":"T"},{"id":"s3-11","sec":"判断","no":11,"type":"judge","tag":"Python","stem":"Python 中处理 HTTP 请求最常用的第三方库是 requests 库。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"requests 用几行代码就能发 GET/POST、带请求头、传参数、处理 Cookie 和会话，是爬虫和数据接口调用最常用的库；标准库里对应的是 urllib。"},{"id":"s3-12","sec":"判断","no":12,"type":"judge","tag":"文本分析","stem":"文本数据分析的核心目标是从海量原始文本中提炼关键信息。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"文本分析（分词、去停用词、词频、关键词、情感、主题）整条链路都是为了把非结构化的海量文本压成能支撑判断的关键信息，而不是把文本存起来。"},{"id":"s3-13","sec":"判断","no":13,"type":"judge","tag":"文本分析","stem":"TextRank提取关键词时只统计词语出现频次，不考虑词语间的共现关系。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"只统计词频的是 TF-IDF 那一类做法。TextRank 恰恰要把文本建成“词—共现”图，再用类似 PageRank 的方式迭代算重要性，共现关系是它的核心，不是可有可无的。"},{"id":"s3-14","sec":"判断","no":14,"type":"judge","tag":"提示词","stem":"设计AI分析提示词时，“数据明确”原则要求必须包含具体的字段名、数据类型和取值范围。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"“数据明确”就是把数据说清楚：有哪些字段、各是什么类型、取值范围/单位、缺失怎么表示。AI 拿到这些才不会被列名和格式搞晕，输出才稳定可复现。","examChoice":"T"},{"id":"s3-15","sec":"判断","no":15,"type":"judge","tag":"低代码","stem":"低代码平台是指通过可视化界面和少量编程即可构建应用程序的开发平台。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"低代码（Low-Code）用拖拽、配置、可视化建模替代大部分手写代码，必要时再用少量脚本补足逻辑，目的是让业务人员也能参与搭建应用。"},{"id":"s3-16","sec":"判断","no":16,"type":"judge","tag":"统计","stem":"皮尔逊相关系数r值为0.85时，表明两变量之间存在高度负相关关系。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"r 的符号表示方向、绝对值表示强度。r = 0.85 > 0，是强正相关（一个变大另一个也变大）；负相关要求 r < 0。r 接近 −1 才是高度负相关。"},{"id":"s3-17","sec":"判断","no":17,"type":"judge","tag":"文档排版","stem":"将标题使用不同大纲级别的样式，就可以在目录上自动更新。（　　）","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"自动目录抓的是“大纲级别”（标题 1/2/3 样式或段落的大纲级别），不认你手动加粗放大的字号。只要标题套了对应级别样式，右键“更新域”就能刷新目录。"},{"id":"s3-18","sec":"判断","no":18,"type":"judge","tag":"文档排版","stem":"“页眉同前节”被勾选，表示本节与前一节的链接已经断开。（　　）","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"说反了：勾选“同前节”表示本节沿用前一节的页眉/页脚（仍链接在一起）；只有取消勾选，才断开链接、可以单独设置本节页眉。"},{"id":"s3-19","sec":"判断","no":19,"type":"judge","tag":"Python","stem":"Python是一种编译型语言，需要先将源代码编译成机器码才能运行。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"Python 是解释型语言：源码先编译成字节码（.pyc），再由 Python 虚拟机逐条解释执行，不直接生成机器码。C/C++ 才是典型的编译型语言。"},{"id":"s4-1","sec":"填空","no":1,"type":"fill","tag":"存储系统","stem":"存储层次结构的核心逻辑是利用______原理。","accept":["局部性原理","程序的局部性原理","局部性"],"explain":"CPU 与内存、内存与外存之间速度差几个数量级，靠“局部性原理”（时间局部性 + 空间局部性）把最近用过的数据放在更快更小的层级里，才能用可接受的成本接近最快的速度。"},{"id":"s4-2","sec":"填空","no":2,"type":"fill","tag":"DIKW模型","stem":"DIKW模型代表Data、Information、Knowledge和______四个层次。","accept":["智慧","Wisdom","wisdom","W"],"explain":"DIKW = Data（数据）→ Information（信息）→ Knowledge（知识）→ Wisdom（智慧）。数据是原始记录，信息是加工过的数据，知识是规律，智慧是运用规律做决策。"},{"id":"s4-3","sec":"填空","no":3,"type":"fill","tag":"大模型","stem":"大模型公司通常按照________来计费；你输入的提示词和模型输出的回答都会计入消耗。","accept":["token","Token","词元","Tokens"],"explain":"按 Token（词元）计费：输入和输出都算。中文大致 1 个汉字 ≈ 1–2 个 Token，所以长上下文、长回答都直接烧钱，这也是提示词要“说清楚但别啰嗦”的现实原因。","examChoice":"token"},{"id":"s4-4","sec":"填空","no":4,"type":"fill","tag":"智能体","stem":"智能体核心架构中，“大脑”对应的是________。","accept":["大语言模型","大模型","LLM","llm","语言模型"],"explain":"智能体通常拆成“大脑 + 感知 + 记忆 + 工具”：大脑是大语言模型，负责理解任务、规划步骤、决定调用哪个工具；工具负责真正执行。","examChoice":"大语言模型"},{"id":"s4-5","sec":"填空","no":5,"type":"fill","tag":"HTML结构","stem":"在HTML文档中，<div class=\"news-item\"><h3>标题</h3></div>的层级关系是div标签包含____标签。","accept":["h3"],"explain":"h3 嵌套在 div 内部，被 div 包含；div 是父元素，h3 是子元素。这类“父容器 + 标题”的结构正是爬虫提取列表页时最常解析的形态。"},{"id":"s4-6","sec":"填空","no":6,"type":"fill","tag":"SnowNLP","stem":"SnowNLP进行情感分析时，其核心算法是基于____分类方法，并且通常使用电商评论语料进行训练。","accept":["朴素贝叶斯","贝叶斯","Naive Bayes","naive bayes"],"explain":"SnowNLP 内置的是朴素贝叶斯分类器，用电商评论等带标注语料训练，输出 0–1 之间的情感概率（越接近 1 越正面）。"},{"id":"s4-7","sec":"填空","no":7,"type":"fill","tag":"低代码","stem":"百度秒哒平台的优势在于能够通过自然语言描述直接生成____，实现了零编程门槛的数据分析。","accept":["应用","应用程序","网页应用","Web应用","web应用","代码"],"explain":"秒哒（Miaoda）这类生成式低代码平台的卖点是“说人话就出应用”：用自然语言描述需求，平台直接生成可运行的应用/网页，不需要写代码。"},{"id":"s5-1","sec":"程序改错","no":1,"type":"code","tag":"Python模块","stem":"下面程序想用 math 模块求平方根，但运行报错。请找出并改正错误。\n注意：不可以增加或删除程序行，也不可以更改程序的结构。","code":"###########ERROR###########\nimport Math\n###########ERROR###########\nprint(Math.sqrt(16))\nprint(math.pi)","answerText":"import math\nprint(math.sqrt(16))\nprint(math.pi)","explain":"两处错：① Python 的模块名大小写敏感，数学模块是 math，不是 Math；② 导入名改了，调用处也必须跟着写成 math.sqrt(16)。最后一行 math.pi 本身没问题，不用动。"},{"id":"s5-2","sec":"程序改错","no":2,"type":"code","tag":"Python函数","stem":"下面函数想求列表的平均分并返回结果，但程序有两处错误。请找出并改正。\n注意：不可以增加或删除程序行，也不可以更改程序的结构。","code":"def average(scores):\n    total = 0\n    for s in scores:\n        ###########ERROR###########\n        total = s\n    avg = total / len(scores)\n    ###########ERROR###########\n    print(avg)\n\nresult = average([80, 90, 100])\nprint(\"平均分是：\", result)","answerText":"def average(scores):\n    total = 0\n    for s in scores:\n        total = total + s\n    avg = total / len(scores)\n    return avg","explain":"错误一：total = s 每轮都把总和覆盖成当前分数，累加根本不成立，应改成 total = total + s（或 total += s）。错误二：函数里只 print(avg) 不返回，外面 result 拿到的是 None，应改为 return avg。"},{"id":"s6-1","sec":"程序填空","no":1,"type":"code","tag":"Python循环","stem":"以下程序使用 for 循环和 continue 语句，输出列表中所有非空字符串。请补全空缺处的代码。\n注意：除要求填空的位置之外，请勿改动程序中的其他内容。","code":"words = [\"hello\", \"\", \"world\", \"\", \"python\"]\nfor word in words:\n    ###########FILL###########\n    if ________:\n        ###########FILL###########\n        ______________________\n    print(word)","answerText":"for word in words:\n    if word == \"\":\n        continue\n    print(word)","explain":"判断条件写 word == \"\"（或 not word），命中就 continue 跳过本轮、不执行后面的 print。若误用 break，会在第一个空串处直接结束整个循环，只能输出 hello。"},{"id":"s6-2","sec":"程序填空","no":2,"type":"code","tag":"Python数学","stem":"从键盘输入 4 个数字（空格分隔），依次赋给 x0、y0、x1、y1，计算两点间距离并保留 2 位小数输出。请补全空缺处的代码。\n注意：除要求填空的位置之外，请勿改动程序中的其他内容。","code":"ntxt = input(\"请输入4个数字(空格分隔):\")\n____________\nx0 = eval(nls[0])\ny0 = eval(nls[1])\nx1 = eval(nls[2])\ny1 = eval(nls[3])\nr = pow(pow(x1 - x0, 2) + pow(y1 - y0, 2), ________)\nprint(\"{:.2f}\".format(r))","answerText":"nls = ntxt.split()\n\nr = pow(pow(x1 - x0, 2) + pow(y1 - y0, 2), 0.5)","explain":"第一空把一行输入按空格切成列表：nls = ntxt.split()，后面才能用 nls[0]…nls[3]。第二空是开平方：pow(x, 0.5) 等价于 √x，写 1/2 也可以（Python 3 里 1/2 = 0.5）。注意 nls 必须在第一次用到之前就定义好。"}];
+const BUILTIN = [{"id":"s1-1","sec":"单选","no":1,"type":"single","tag":"计算机网络","stem":"当某台计算机发生故障时，其他计算机可以接管其任务，这体现了计算机网络的（    ）功能。","options":[{"key":"A","text":"数据通信"},{"key":"B","text":"资源共享"},{"key":"C","text":"提高系统的可靠性和可用性"},{"key":"D","text":"分布式处理"}],"answer":"C","explain":"网络里任务可以由多台主机承担，一台宕机后别的机器顶上，服务不中断——这正是“可靠性/可用性”。A 数据通信是传输数据；B 资源共享是共享硬件、软件和数据；D 分布式处理是把一个任务拆开并行算，强调的是算力，不是容错。"},{"id":"s1-2","sec":"单选","no":2,"type":"single","tag":"域名系统","stem":"为了提高域名服务器的可靠性，DNS系统通常采用哪种方式？（    ）。","options":[{"key":"A","text":"单台服务器运行"},{"key":"B","text":"主辅域名服务器复制数据"},{"key":"C","text":"只使用根域名服务器"},{"key":"D","text":"以上都不是"}],"answer":"B","explain":"DNS 用主（primary）+ 辅（secondary）服务器结构，主服务器把区域数据复制给辅助服务器；主服务器故障时辅助服务器照常应答。单台运行恰恰是单点故障；根服务器只做顶级域委派。"},{"id":"s1-3","sec":"单选","no":3,"type":"single","tag":"字符编码","stem":"自2009年以来，万维网最主要的编码形式是（    ）。","options":[{"key":"A","text":"UTF-8"},{"key":"B","text":"UTF-16"},{"key":"C","text":"GB2312"},{"key":"D","text":"ASCII"}],"answer":"A","explain":"UTF-8 向下兼容 ASCII、能表示全部 Unicode 字符，且对英文几乎不增加体积，2009 年前后已成为 Web 事实上的首选编码。GB2312 只覆盖简体中文；ASCII 只有 128 个字符。"},{"id":"s1-4","sec":"单选","no":4,"type":"single","tag":"网络分类","stem":"作用范围一般是一个城市，作用距离约为5到50公里的网络是（    ）。","options":[{"key":"A","text":"广域网（WAN）"},{"key":"B","text":"城域网（MAN）"},{"key":"C","text":"局域网（LAN）"},{"key":"D","text":"个人区域网（PAN）"}],"answer":"B","explain":"按覆盖范围：PAN 约 10 米内，LAN 一栋楼/一个园区（几公里内），MAN 一个城市（5–50 公里），WAN 跨城市甚至跨国。"},{"id":"s1-5","sec":"单选","no":5,"type":"single","tag":"数据与信息","stem":"信息是经过（    ）并赋予背景的数据。","options":[{"key":"A","text":"存储"},{"key":"B","text":"编码"},{"key":"C","text":"加工、组织"},{"key":"D","text":"传输"}],"answer":"C","explain":"数据是原始的记录，信息是数据经过加工、组织并放到特定背景下、能支撑判断的结果。存储和传输只是搬运，编码是表示形式，都不产生“意义”。"},{"id":"s1-6","sec":"单选","no":6,"type":"single","tag":"汉字编码","stem":"区位码难以推广使用的主要原因是（    ）。","options":[{"key":"A","text":"重码率高"},{"key":"B","text":"难于记忆"},{"key":"C","text":"输入速度慢"},{"key":"D","text":"不支持繁体字"}],"answer":"B","explain":"区位码用四位数字（区号+位号）定位一个汉字，优点是几乎无重码，缺点是要死记四位数，普通人根本记不住，所以难以推广。A 恰好说反了。"},{"id":"s1-7","sec":"单选","no":7,"type":"single","tag":"Unicode","stem":"Unicode（万国码）的核心目标是？","options":[{"key":"A","text":"压缩文本存储空间"},{"key":"B","text":"给全世界每个字符分配唯一编号（码点）"},{"key":"C","text":"提高网络传输速度"},{"key":"D","text":"替代所有编程语言"}],"answer":"B","explain":"Unicode 只做一件事：给世界上每个字符一个唯一编号（码点，如“中”是 U+4E2D）。UTF-8/UTF-16 才是把这个编号存成字节的编码方案。"},{"id":"s1-8","sec":"单选","no":8,"type":"single","tag":"HTTP","stem":"HTTP协议是一种？（    ）。","options":[{"key":"A","text":"请求/应答协议"},{"key":"B","text":"面向连接协议"},{"key":"C","text":"无连接协议"},{"key":"D","text":"可靠传输协议"}],"answer":"A","explain":"HTTP 的工作方式是客户端发请求、服务器回响应，属于请求/应答（请求-响应）式协议。面向连接、可靠传输是 TCP 的特征，HTTP 自己不提供这些保证。"},{"id":"s1-9","sec":"单选","no":9,"type":"single","tag":"大数据特征","stem":"关于大数据的“真实性（Veracity）”，下列说法正确的是（    ）。","options":[{"key":"A","text":"大数据不需要考虑数据的质量"},{"key":"B","text":"大数据的真实性要求数据必须全部来自官方渠道"},{"key":"C","text":"在大数据环境下，确保数据的真实可靠对于后续决策至关重要"},{"key":"D","text":"真实性是所有大数据都具备的固有属性"}],"answer":"C","explain":"Veracity 指数据的真实、准确、可信程度。数据噪声、缺失、造假在大数据里很常见，所以它是要靠治理去争取的，不是“固有属性”；也不等于“只能来自官方渠道”。"},{"id":"s1-10","sec":"单选","no":10,"type":"single","tag":"大数据来源","stem":"大数据产生的主要来源不包括（    ）。","options":[{"key":"A","text":"个人社交与互联网行为数据"},{"key":"B","text":"机器生成与工业传感数据"},{"key":"C","text":"企业运营与商业活动数据"},{"key":"D","text":"传统纸质档案数据"}],"answer":"D","explain":"大数据的三大来源是“人”（社交、搜索、交易行为）、“机”（传感器、日志、IoT）、“企”（业务系统、ERP、交易记录）。纸质档案要数字化才有数据量，本身不是大数据来源。"},{"id":"s1-11","sec":"单选","no":11,"type":"single","tag":"ASCII","stem":"在标准ASCII码表中，大写字母‘B’的ASCII码值是（    ）。","options":[{"key":"A","text":"65"},{"key":"B","text":"66"},{"key":"C","text":"97"},{"key":"D","text":"98"}],"answer":"B","explain":"大写 A=65，往后依次递增，B=66。小写 a=97、b=98，比大写的对应字母大 32。"},{"id":"s1-12","sec":"单选","no":12,"type":"single","tag":"数制","stem":"计算机采用二进制的主要原因是（    ）。","options":[{"key":"A","text":"人们习惯使用二进制"},{"key":"B","text":"物理实现简单、稳定"},{"key":"C","text":"二进制占用空间小"},{"key":"D","text":"二进制运算速度快于十进制"}],"answer":"B","explain":"二进制只有 0 和 1，正好对应电路的通/断、高/低电平，器件容易做得简单、稳定、抗干扰，这是采用二进制的根本原因。"},{"id":"s1-13","sec":"单选","no":13,"type":"single","tag":"模型蒸馏","stem":"关于模型蒸馏的成本优势，下列说法正确的是？","options":[{"key":"A","text":"蒸馏后的小模型成本更高"},{"key":"B","text":"蒸馏后的小模型推理成本远低于大模型，让AI从“奢侈品”变成“日用品”"},{"key":"C","text":"蒸馏不改变推理成本"},{"key":"D","text":"蒸馏后的小模型不需要任何计算资源"}],"answer":"B","explain":"蒸馏是“大模型当老师、小模型当学生”，把能力压进小模型。参数量小、显存和算力需求低，单次推理成本大幅下降，才可能大规模上线；但小模型仍需计算资源，只是少得多。"},{"id":"s1-14","sec":"单选","no":14,"type":"single","tag":"微调","stem":"微调最核心的比喻是？","options":[{"key":"A","text":"考前死记硬背"},{"key":"B","text":"针对特定岗位的“岗前培训”"},{"key":"C","text":"考试开卷查阅"},{"key":"D","text":"抄学霸的解题思路"}],"answer":"B","explain":"微调是拿预训练好的通用模型，再用本领域数据“再训练”一下，让它适应具体岗位——所以是“岗前培训”。开卷查阅对应 RAG，死记硬背对应预训练。"},{"id":"s1-15","sec":"单选","no":15,"type":"single","tag":"RAG","stem":"RAG最核心的比喻是？","options":[{"key":"A","text":"考前死记硬背"},{"key":"B","text":"岗前培训"},{"key":"C","text":"考试开卷查阅"},{"key":"D","text":"抄学霸的解题思路"}],"answer":"C","explain":"RAG（检索增强生成）= 回答前先去外部知识库“查资料”，把查到的内容塞进上下文再作答，对应“开卷考试”。它的好处是知识可更新、可溯源，不必改模型参数。"},{"id":"s1-16","sec":"单选","no":16,"type":"single","tag":"模型蒸馏","stem":"模型蒸馏最核心的比喻是？","options":[{"key":"A","text":"考试开卷查阅"},{"key":"B","text":"博士生导师带小学生，把毕生绝学提炼成“精华笔记”传给小学生"},{"key":"C","text":"考前死记硬背"},{"key":"D","text":"岗前培训"}],"answer":"B","explain":"蒸馏是让大模型（老师）把自己的输出分布教给小模型（学生），学生学到的是“浓缩后的判断方式”，所以是导师把绝学提炼成精华笔记。"},{"id":"s1-17","sec":"单选","no":17,"type":"single","tag":"Transformer","stem":"下列关于自注意力机制的说法，错误的是？","options":[{"key":"A","text":"自注意力是Transformer架构的核心组件"},{"key":"B","text":"自注意力是GPT、DeepSeek等大模型的基础"},{"key":"C","text":"自注意力机制只能处理单个句子，不能处理长文档"},{"key":"D","text":"自注意力机制让模型能捕捉长距离依赖"}],"answer":"C","explain":"自注意力恰恰擅长长文本：每个词都能直接和序列里任意位置的其他词算相关性，不受距离限制，这也是长上下文窗口的基础。说它“只能处理单个句子”是错的。"},{"id":"s1-18","sec":"单选","no":18,"type":"single","tag":"模型参数","stem":"在公式“y = ax + b”中，a和b是参数。大模型的参数数量与这个公式相比？","options":[{"key":"A","text":"大模型也只有2个参数，和这个公式一样"},{"key":"B","text":"大模型的参数比这个公式少"},{"key":"C","text":"大模型有数千亿个参数，相当于在超高维度的参数空间中学习一个极其复杂的映射（原图此处被裁断）"},{"key":"D","text":"大模型的参数和这个公式完全没有关系"}],"answer":"C","explain":"线性回归只有 2 个待定参数，而大模型动辄千亿级参数，等于在一个极高维的空间里拟合一个极其复杂的函数。本质相同（都是用参数描述输入到输出的映射），量级天差地别。"},{"id":"s1-19","sec":"单选","no":19,"type":"single","tag":"微调","stem":"微调的本质是？","options":[{"key":"A","text":"删除模型原有参数"},{"key":"B","text":"把训练数据复制进模型"},{"key":"C","text":"在已有参数基础上继续做精细调节"},{"key":"D","text":"随机初始化参数"}],"answer":"C","explain":"微调（fine-tuning）不是从零训练，而是在预训练权重的基础上，用少量领域数据继续做梯度更新，把参数往任务方向微调一点点。"},{"id":"s1-20","sec":"单选","no":20,"type":"single","tag":"模型蒸馏","stem":"模型蒸馏中，学生模型从软标签中学到的主要是？","options":[{"key":"A","text":"非黑即白的结论"},{"key":"B","text":"训练数据的原始文本"},{"key":"C","text":"教师模型对世界“模糊的认知方式”和丰富的暗知识"},{"key":"D","text":"教师模型的参数数量"}],"answer":"C","explain":"硬标签只告诉你“答案是猫”，软标签告诉你“90% 像猫、8% 像狗、2% 像兔子”——这种类间相似性就是“暗知识”，学生模型学到的正是这种更细腻的判断方式。"},{"id":"s1-21","sec":"单选","no":21,"type":"single","tag":"大模型产品","stem":"Kimi 在发布初期，吸引广泛关注的核心亮点是？","options":[{"key":"A","text":"长文本处理（拥有100万Token上下文窗口）"},{"key":"B","text":"图像生成"},{"key":"C","text":"语音合成"},{"key":"D","text":"视频剪辑"}],"answer":"A","explain":"Kimi 出圈靠的是超长上下文——早期 20 万汉字，后来做到百万级 Token，能整本小说、整套财报一次性读进去。"},{"id":"s1-22","sec":"单选","no":22,"type":"single","tag":"提示词","stem":"“提问质量决定回答质量”这一原则强调的是？","options":[{"key":"A","text":"AI的输出质量取决于用户提问的质量，提示词是关键"},{"key":"B","text":"模型性能决定一切"},{"key":"C","text":"用户无需学习提问技巧"},{"key":"D","text":"回答质量与问题无关"}],"answer":"A","explain":"同一个模型，问法不同结果天差地别：交代角色、目标、约束、格式、示例，输出质量立刻上一个台阶。所以提示词工程才有意义。"},{"id":"s1-23","sec":"单选","no":23,"type":"single","tag":"AI应用","stem":"尚未拿到数据但有研究想法（如研究大学生消费行为）时，可以让 AI 帮你做的事情是（　）。","options":[{"key":"A","text":"直接编造一份调研结果"},{"key":"B","text":"设计指标体系和调查问卷"},{"key":"C","text":"替你向同学发放问卷"},{"key":"D","text":"替你撰写研究结论"}],"answer":"B","explain":"在“还没数据”的阶段，AI 能帮你把研究设计做扎实：拆维度、定指标、出问卷、算样本量。编数据、代发问卷、替你下结论都属于越界或造假。"},{"id":"s1-24","sec":"单选","no":24,"type":"single","tag":"Python","stem":"阅读以下代码，执行后 grade_count 字典中存储的内容是（　）。\n\ngrades = ['优秀', '良好', '优秀', '及格', '优秀']\ngrade_count = {}\nfor grade in grades:\n    grade_count[grade] = grade_count.get(grade, 0) + 1","options":[{"key":"A","text":"{'优秀': 3, '良好': 1, '及格': 1}"},{"key":"B","text":"{'优秀': 1, '良好': 1, '及格': 1}"},{"key":"C","text":"{'优秀': 4, '良好': 2, '及格': 2}"},{"key":"D","text":"{'优秀': 3, '良好': 1, '及格': 1, '不及格': 0}"}],"answer":"A","explain":"get(grade, 0) 表示“取不到就当 0”，每遇到一次就 +1，所以这是标准的计数写法：优秀出现 3 次、良好 1 次、及格 1 次。字典只会记录出现过的键，'不及格' 从未出现，不会凭空多出这一项。","examChoice":"D"},{"id":"s1-25","sec":"单选","no":25,"type":"single","tag":"Python","stem":"以下代码的输出结果是什么？（　）\nfor i in \"hello\":\n    if i == 'l':\n        continue\n    print(i, end=\"\")","options":[{"key":"A","text":"hello"},{"key":"B","text":"he"},{"key":"C","text":"heo"},{"key":"D","text":"helo"}],"answer":"C","explain":"continue 只跳过本次循环剩下的语句，不结束循环。遍历 h-e-l-l-o，遇到两个 l 都跳过不打印，其余照打，得到 heo。若换成 break，才会在第一个 l 处直接结束。"},{"id":"s1-26","sec":"单选","no":26,"type":"single","tag":"Python","stem":"IDLE在Python学习环境中的定位是？","options":[{"key":"A","text":"Python自带的集成开发环境"},{"key":"B","text":"一种数据库"},{"key":"C","text":"一个网站"},{"key":"D","text":"一款办公软件"}],"answer":"A","explain":"IDLE 是 Python 官方安装包里自带的轻量 IDE，带交互式解释器、编辑器和调试器，装完 Python 就有，适合入门练手。"},{"id":"s1-27","sec":"单选","no":27,"type":"single","tag":"HTML结构","stem":"在HTML片段<div><p>第一段</p><p>第二段</p></div>中，两个p标签之间的关系是？","options":[{"key":"A","text":"兄弟关系"},{"key":"B","text":"父子关系"},{"key":"C","text":"嵌套关系"},{"key":"D","text":"无关系"}],"answer":"A","explain":"两个 p 都直接挂在 div 下面、彼此不包含，属于同一个父元素下的同级节点，即兄弟（sibling）关系。div 与 p 之间才是父子关系。"},{"id":"s1-28","sec":"单选","no":28,"type":"single","tag":"提示词","stem":"“信息决定质量”原则的含义是？","options":[{"key":"A","text":"AI的质量取决于服务器性能"},{"key":"B","text":"提示词中的信息量直接决定AI输出代码的质量"},{"key":"C","text":"信息越多网速越快"},{"key":"D","text":"信息量与输出质量无关"}],"answer":"B","explain":"“信息决定质量”说的是：你在提示词里给足背景（数据、格式、约束、示例），AI 才能产出可用结果。信息不足，模型只能靠猜，输出自然泛泛。"},{"id":"s1-29","sec":"单选","no":29,"type":"single","tag":"数据伦理","stem":"某电商平台禁止未经授权的自动爬虫访问其商品价格页面，但小明编写爬虫绕过该限制，每日爬取全站商品价格数据并用于市场分析。这种行为属于（    ）。","options":[{"key":"A","text":"合法行为，因为商品价格属于公开信息"},{"key":"B","text":"合法行为，但应遵守robots协议的限制"},{"key":"C","text":"违法行为，但仅限于商业用途"},{"key":"D","text":"违法行为，违反了网站的使用条款"}],"answer":"D","explain":"价格公开 ≠ 允许绕过技术措施批量抓取。平台已在服务条款里禁止未经授权的自动访问，绕过限制去抓，属于违约甚至不正当竞争，是违法行为，与是否商用无关。","examChoice":"D"},{"id":"s1-30","sec":"单选","no":30,"type":"single","tag":"robots协议","stem":"关于遵守robots.txt协议与法律的关系，正确的理解是？","options":[{"key":"A","text":"只要遵守robots.txt就无需遵守其他法律法规"},{"key":"B","text":"遵守robots.txt是基本约定，同时仍须遵守相关法律法规"},{"key":"C","text":"robots.txt的法律效力高于宪法"},{"key":"D","text":"robots.txt与爬虫无关"}],"answer":"B","explain":"robots.txt 是网站与爬虫之间的行业约定（技术约定），不是法律。遵守它只是底线礼貌；抓什么、怎么用，还要受《网络安全法》《个人信息保护法》《反不正当竞争法》等约束。"},{"id":"s1-31","sec":"单选","no":31,"type":"single","tag":"HTML结构","stem":"在HTML文档片段中，'<div class=\"news\"><h2>标题</h2><p>内容</p></div>'的标签嵌套层级关系是？","options":[{"key":"A","text":"div包含h2，h2包含p"},{"key":"B","text":"div包含h2和p，h2和p为同级"},{"key":"C","text":"h2包含div和p"},{"key":"D","text":"div、h2、p均为独立标签"}],"answer":"B","explain":"h2 和 p 都在 div 内部，且彼此的闭合标签先后分开，互不嵌套，所以是 div 的并列子元素。判断层级看闭合顺序：h2 在 p 之前就已经 </h2> 闭合了。"},{"id":"s1-32","sec":"单选","no":32,"type":"single","tag":"网络爬虫","stem":"以下哪项不是网络爬虫的核心优势？","options":[{"key":"A","text":"自动批量访问网页"},{"key":"B","text":"快速提取特定信息"},{"key":"C","text":"结构化存储数据"},{"key":"D","text":"无需遵守网站协议"}],"answer":"D","explain":"爬虫的优势是自动化、批量化、能按规则提取并结构化存储。“无需遵守网站协议”根本不是优势，而是违规——恰恰是爬虫使用中最要守的边界。","examChoice":"B"},{"id":"s1-33","sec":"单选","no":33,"type":"single","tag":"文本分析","stem":"文本情感分析最典型的应用场景是？","options":[{"key":"A","text":"舆情监测"},{"key":"B","text":"数据清洗"},{"key":"C","text":"回归预测"},{"key":"D","text":"频数统计"}],"answer":"A","explain":"情感分析判断文本的正负倾向，最典型用途是舆情监测（口碑、评论、突发事件情绪）、产品评价分析、客服质检等。"},{"id":"s1-34","sec":"单选","no":34,"type":"single","tag":"SnowNLP","stem":"SnowNLP进行情感分析所基于的算法是？","options":[{"key":"A","text":"决策树"},{"key":"B","text":"朴素贝叶斯分类器"},{"key":"C","text":"K均值聚类"},{"key":"D","text":"主成分分析"}],"answer":"B","explain":"SnowNLP 内置的是朴素贝叶斯（Naive Bayes）分类模型，用已标注语料训练出“正面/负面”的概率判断，属于有监督分类，不是聚类或降维。"},{"id":"s1-35","sec":"单选","no":35,"type":"single","tag":"分词","stem":"中文句子'研究生院招生简章发布'若错误分词为'研究/生院/招生/简章/发布'，会导致什么问题？","options":[{"key":"A","text":"语义理解错误"},{"key":"B","text":"文本长度增加"},{"key":"C","text":"处理效率降低"},{"key":"D","text":"存储空间占用增大"}],"answer":"A","explain":"“研究生院”被切成“研究/生院”，词义完全变了，下游的词向量、情感、检索全部跟着错。分词是中文处理的第一步，切错就是语义错。"},{"id":"s1-36","sec":"单选","no":36,"type":"single","tag":"停用词","stem":"停用词的典型构成是？","options":[{"key":"A","text":"标点符号、语气助词、连词等无实际语义的高频词"},{"key":"B","text":"专业领域核心术语"},{"key":"C","text":"低频生僻词"},{"key":"D","text":"数字和日期"}],"answer":"A","explain":"停用词是“出现得多、但对主题没信息量”的词：的、了、吗、和、以及、标点等。专业术语恰恰是最要保留的关键词。","examChoice":"A"},{"id":"s1-37","sec":"单选","no":37,"type":"single","tag":"人机协作","stem":"人机协作完成文本分析的本质是？","options":[{"key":"A","text":"AI主导一切"},{"key":"B","text":"人类只做旁观者"},{"key":"C","text":"技术是手段，人的判断力才是核心"},{"key":"D","text":"人机互相竞争"}],"answer":"C","explain":"AI 擅长批量、快速、模式识别，但不懂业务语境、不会为结论负责；定问题、判对错、下结论仍然靠人，所以“技术是手段、判断力是核心”。","examChoice":"C"},{"id":"s1-38","sec":"单选","no":38,"type":"single","tag":"停用词","stem":"停用词判断的主要依据是什么？","options":[{"key":"A","text":"词汇的信息量大小"},{"key":"B","text":"词汇在文本中出现的频次"},{"key":"C","text":"词汇的字母数量"},{"key":"D","text":"词汇的拼音首字母"}],"answer":"B","explain":"工程上判断停用词主要看词频：高频且几乎不承载主题信息的词（的、是、和）先剔除。信息量低是它们被剔除的原因，可操作的判据还是频次。"},{"id":"s1-39","sec":"单选","no":39,"type":"single","tag":"回归分析","stem":"提升回归模型效果的优化角度包括？","options":[{"key":"A","text":"删除所有自变量"},{"key":"B","text":"增加自变量、优化模型结构（如对数变换、一阶差分）"},{"key":"C","text":"减少数据量"},{"key":"D","text":"增大显著性水平数值"}],"answer":"B","explain":"提升回归拟合的两条主路：加有用的自变量（特征）、改模型形式（对数变换、差分处理趋势与异方差）。删光自变量、减数据、放大显著性水平都只会让模型更差或更假。"},{"id":"s1-40","sec":"单选","no":40,"type":"single","tag":"AI素养","stem":"对AI输出的数据分析结论，“信任但验证”的态度意味着？","options":[{"key":"A","text":"AI的输出必然完全正确"},{"key":"B","text":"AI的输出完全不可信"},{"key":"C","text":"验证工作可以交给AI自己完成"},{"key":"D","text":"AI能力强大，其结论仍需人工检验和批判性审视"}],"answer":"D","explain":"AI 会编造数据、算错、把相关性说成因果。“信任但验证”= 用它提速，但关键数字、逻辑、来源都要人工复核，且不能让 AI 自己给自己打分。"},{"id":"s1-41","sec":"单选","no":41,"type":"single","tag":"回归分析","stem":"模型优化后R²提升，说明？","options":[{"key":"A","text":"样本量变大"},{"key":"B","text":"自变量个数减少"},{"key":"C","text":"数据来源更权威"},{"key":"D","text":"新模型对因变量变异的解释能力更强"}],"answer":"D","explain":"R²（决定系数）衡量模型能解释因变量变异的比例，变大说明解释力增强。注意：R² 会随自变量增加而虚高，比较时更该看调整后 R²。"},{"id":"s1-42","sec":"单选","no":42,"type":"single","tag":"数据分析","stem":"若怀疑AI发现的数据异常（如消费水平系统性上移）源于统计口径变化，最直接的验证方法是？","options":[{"key":"A","text":"增加样本量重新估计模型"},{"key":"B","text":"更换回归模型的形式"},{"key":"C","text":"延长模型的训练期"},{"key":"D","text":"核实官方统计口径的调整说明"}],"answer":"D","explain":"怀疑“口径变了”就去查口径：翻统计部门的方法制度、指标解释、修订说明。这是最直接、也最便宜的一步；加样本、换模型都绕开了真正的问题。","examChoice":"A"},{"id":"s1-43","sec":"单选","no":43,"type":"single","tag":"描述统计","stem":"描述性统计分析的三大度量维度是？","options":[{"key":"A","text":"集中趋势、离散程度、分布形态"},{"key":"B","text":"均值、方差、图表"},{"key":"C","text":"采集、清洗、建模"},{"key":"D","text":"提问、分析、汇报"}],"answer":"A","explain":"描述统计三个维度：集中趋势（均值、中位数、众数）、离散程度（方差、标准差、极差）、分布形态（偏度、峰度）。B 把指标和呈现方式混在一起了。"},{"id":"s1-44","sec":"单选","no":44,"type":"single","tag":"AI素养","stem":"使用AI辅助检索资料时，最需要警惕的风险是（  ）。","options":[{"key":"A","text":"不能处理中文材料"},{"key":"B","text":"无法整理文档格式"},{"key":"C","text":"检索速度偏慢"},{"key":"D","text":"生成不存在的政策或文献"}],"answer":"D","explain":"AI 会“一本正经地编”：伪造文件名、文号、作者、页码，甚至编出不存在的政策。引用前必须回到原始出处核对，这是用 AI 查资料的第一纪律。"},{"id":"s1-45","sec":"单选","no":45,"type":"single","tag":"文档排版","stem":"关于提高论文排版效率的正确理念是（  ）。","options":[{"key":"A","text":"全部手工逐项设置才可靠"},{"key":"B","text":"取消目录以简化流程"},{"key":"C","text":"自动排版提效、人工把关质量"},{"key":"D","text":"完全依赖AI，无需人工介入"}],"answer":"C","explain":"用样式、多级列表、自动目录、域代码把重复劳动交给工具，人负责检查格式规范、编号连续、图表对应——提效但不失控。"},{"id":"s1-46","sec":"单选","no":46,"type":"single","tag":"文档排版","stem":"“下一页”分节符与“连续”分节符的主要区别是（  ）。","options":[{"key":"A","text":"“下一页”只分页、不分节"},{"key":"B","text":"“连续”会强制分页"},{"key":"C","text":"“下一页”不改变页面设置"},{"key":"D","text":"“下一页”在分节的同时强制分页，在下一页开始新的节"}],"answer":"D","explain":"“下一页”分节符 = 断开+跳到下一页开新节，两节可以有独立的页眉、页码、纸张方向；分页符只分页不分节，页面设置仍然共享。"},{"id":"s1-47","sec":"单选","no":47,"type":"single","tag":"Python","stem":"for循环的作用是（  ）。","options":[{"key":"A","text":"定义函数"},{"key":"B","text":"依次遍历某个结构中的每个元素"},{"key":"C","text":"打开文件"},{"key":"D","text":"声明变量"}],"answer":"B","explain":"for 是遍历循环：把列表、字符串、字典、range 等结构里的元素一个个取出来处理。定义函数用 def，打开文件用 open。"},{"id":"s2-1","sec":"多选","no":1,"type":"multi","tag":"大数据特征","stem":"以下属于大数据5v特征的有？","options":[{"key":"A","text":"可视化（Visualization）"},{"key":"B","text":"大量（Volume）"},{"key":"C","text":"高速（Velocity）"},{"key":"D","text":"多样（Variety）"}],"answer":["B","C","D"],"explain":"5V = Volume（大量）、Velocity（高速）、Variety（多样）、Veracity（真实性）、Value（价值）。可视化是一种呈现手段，不在 5V 之列。"},{"id":"s2-2","sec":"多选","no":2,"type":"multi","tag":"网络体系结构","stem":"TCP/IP四层体系结构包括的层次有？","options":[{"key":"A","text":"应用层"},{"key":"B","text":"传输层"},{"key":"C","text":"表示层"},{"key":"D","text":"网络接口层"}],"answer":["A","B","D"],"explain":"TCP/IP 四层是应用层、传输层、网络层（网际层）、网络接口层。表示层属于 OSI 七层参考模型，TCP/IP 里没有单独一层。"},{"id":"s2-3","sec":"多选","no":3,"type":"multi","tag":"大模型基础","stem":"关于模型参数的基本性质，以下说法正确的有？","options":[{"key":"A","text":"参数是模型内部可调节的数字（权重和偏置）"},{"key":"B","text":"参数是通过训练学习得到的"},{"key":"C","text":"参数量是衡量模型规模的核心指标"},{"key":"D","text":"参数就是训练数据本身"}],"answer":["A","B","C"],"explain":"参数是模型内部的权重和偏置，由训练数据“学”出来，参数量（如 7B、70B）是衡量模型规模的核心指标。训练数据是输入，参数是学到的结果，两者不是一回事。","examChoice":"AB"},{"id":"s2-4","sec":"多选","no":4,"type":"multi","tag":"描述统计","stem":"描述统计基础指令模板要求 AI 输出的内容包括（  ）。","options":[{"key":"A","text":"数值型列的平均值、中位数、标准差、最大值、最小值"},{"key":"B","text":"分类型列的频数分布"},{"key":"C","text":"两到三句话的总体特征总结"},{"key":"D","text":"每个人的原始成绩明细"}],"answer":["A","B","C"],"explain":"模板要的是“概括”：数值列的集中/离散指标、分类列的频数分布、再加一段人话总结。罗列每个人的原始明细既冗余又没信息量。"},{"id":"s2-5","sec":"多选","no":5,"type":"multi","tag":"Python","stem":"以下可以用于条件判断的运算符有（  ）。","options":[{"key":"A","text":">="},{"key":"B","text":"<="},{"key":"C","text":"=="},{"key":"D","text":"!="}],"answer":["A","B","C","D"],"explain":"四个都是比较运算符，结果都是布尔值，都能放进 if/while 的条件里。（若你们课件只把 ==、!= 列为“条件判断运算符”，以课件口径为准，这题有争议。）","examChoice":"CD"},{"id":"s2-6","sec":"多选","no":6,"type":"multi","tag":"回归分析","stem":"关于残差的分析，以下说法正确的有？","options":[{"key":"A","text":"残差=观测值-预测值，正值表示模型低估"},{"key":"B","text":"残差绝对值越大说明模型拟合越好"},{"key":"C","text":"残差的系统性分布可揭示模型未捕捉的结构性变化"},{"key":"D","text":"残差随机分布表明模型设定合理"}],"answer":["A","C","D"],"explain":"残差 = 实际值 − 预测值，为正说明实际比预测高，即模型低估。残差绝对值大说明拟合差（B 说反了）。残差若能看出趋势或分段偏移，说明模型漏了结构；随机分布则是模型设定合理的信号。","examChoice":"CD"},{"id":"s2-7","sec":"多选","no":7,"type":"multi","tag":"文档排版","stem":"关于分页符，下列说法正确的有（  ）。","options":[{"key":"A","text":"在某个特定位置实现强制分页"},{"key":"B","text":"不能通过组合键插入"},{"key":"C","text":"可单击“插入”选项卡→“分页”→“分页符”按钮插入"},{"key":"D","text":"可以把文档分为两节，使前后两部分页面设置不同"}],"answer":["A","C"],"explain":"分页符的作用就是在指定位置强制换页，用“插入→分页→分页符”或 Ctrl+Enter 都行，所以 B 错。要让前后页面设置不同（页眉、页码、纸张方向）得用分节符，分页符做不到，D 也错。"},{"id":"s3-1","sec":"判断","no":1,"type":"judge","tag":"汉字编码","stem":"一个汉字的机内码在计算机中只占用1个字节。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"汉字机内码一般占 2 个字节：国标码两个字节各加 80H 得到，用来在机器内部区分汉字和 ASCII（ASCII 最高位为 0，机内码最高位为 1）。1 个字节装不下一个汉字。","examChoice":"F"},{"id":"s3-2","sec":"判断","no":2,"type":"judge","tag":"汉字编码","stem":"GB2312-80中，汉字“啊”的机内码为B0A1H。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"“啊”是 GB2312 的第一个汉字，区位码 1601（区 16、位 01）。区位码转国标码：区号、位号各加 20H → 3021H；国标码转机内码再加 80H → B0A1H。"},{"id":"s3-3","sec":"判断","no":3,"type":"judge","tag":"汉字编码","stem":"汉字的国标码（交换码）用于不同计算机系统之间交换汉字信息。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"国标码又叫交换码，标准名称是 GB2312 信息交换用汉字编码，设计目的就是在不同系统、不同设备之间交换汉字信息。机内码才是机器内部存储用的。","examChoice":"T"},{"id":"s3-5","sec":"判断","no":5,"type":"judge","tag":"词向量","stem":"在词向量空间中，语义相近的词，其向量距离通常更近。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"词向量把词映射到连续空间，训练目标就是“上下文相似的词向量相近”，所以语义接近的词距离更近（余弦相似度更高），这也是“国王−男人+女人≈女王”能成立的原因。"},{"id":"s3-6","sec":"判断","no":6,"type":"judge","tag":"RAG","stem":"RAG适合处理私有数据，知识库可以部署在本地，机密数据永不离开本地服务器。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"RAG 的检索库可以完全部署在内网/本地，只有检索到的片段会进上下文。相比微调（要把数据喂进训练），它更容易做到“数据不出域”，所以适合私有、涉密场景。"},{"id":"s3-7","sec":"判断","no":7,"type":"judge","tag":"大模型","stem":"大模型的对话没有记忆，每次提问都要把全部背景重新说一遍。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"模型本身是无状态的，不会“记住”上一次调用。你感觉它记得，是因为客户端把历史对话一起塞进了这次请求的上下文。一旦超出上下文窗口或换了会话，它就真的不知道了。"},{"id":"s3-8","sec":"判断","no":8,"type":"judge","tag":"数据质量","stem":"“垃圾进，垃圾出”（GIGO）说明：输入数据有问题，再强的算法也只能输出错误结论。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"GIGO = Garbage In, Garbage Out。算法只是放大器，数据有偏、有错、有缺失，模型会把错误放大得更像“结论”，所以数据清洗和口径核对永远排在建模之前。"},{"id":"s3-9","sec":"判断","no":9,"type":"judge","tag":"Python","stem":"列表中可以存放不同数据类型的元素，如 [1, “hello”, 3.14] 是合法列表。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"Python 的 list 是异构容器，元素类型可以不同，长度可变，用方括号定义。这一点和 C 语言的数组（同类型、定长）不一样。"},{"id":"s3-10","sec":"判断","no":10,"type":"judge","tag":"网络爬虫","stem":"爬虫程序中整体逻辑（请求→解析→提取→保存）相对稳定，最脆弱的是与网页结构绑定的选择器。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"“请求—解析—提取—保存”这套骨架几年都不变；但网页一改版，class 名、DOM 层级一变，用 XPath/CSS 选择器写死的提取规则立刻失效——这是爬虫维护的主要成本来源。","examChoice":"T"},{"id":"s3-11","sec":"判断","no":11,"type":"judge","tag":"Python","stem":"Python 中处理 HTTP 请求最常用的第三方库是 requests 库。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"requests 用几行代码就能发 GET/POST、带请求头、传参数、处理 Cookie 和会话，是爬虫和数据接口调用最常用的库；标准库里对应的是 urllib。"},{"id":"s3-12","sec":"判断","no":12,"type":"judge","tag":"文本分析","stem":"文本数据分析的核心目标是从海量原始文本中提炼关键信息。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"文本分析（分词、去停用词、词频、关键词、情感、主题）整条链路都是为了把非结构化的海量文本压成能支撑判断的关键信息，而不是把文本存起来。"},{"id":"s3-13","sec":"判断","no":13,"type":"judge","tag":"文本分析","stem":"TextRank提取关键词时只统计词语出现频次，不考虑词语间的共现关系。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"只统计词频的是 TF-IDF 那一类做法。TextRank 恰恰要把文本建成“词—共现”图，再用类似 PageRank 的方式迭代算重要性，共现关系是它的核心，不是可有可无的。"},{"id":"s3-14","sec":"判断","no":14,"type":"judge","tag":"提示词","stem":"设计AI分析提示词时，“数据明确”原则要求必须包含具体的字段名、数据类型和取值范围。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"“数据明确”就是把数据说清楚：有哪些字段、各是什么类型、取值范围/单位、缺失怎么表示。AI 拿到这些才不会被列名和格式搞晕，输出才稳定可复现。","examChoice":"T"},{"id":"s3-15","sec":"判断","no":15,"type":"judge","tag":"低代码","stem":"低代码平台是指通过可视化界面和少量编程即可构建应用程序的开发平台。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"低代码（Low-Code）用拖拽、配置、可视化建模替代大部分手写代码，必要时再用少量脚本补足逻辑，目的是让业务人员也能参与搭建应用。"},{"id":"s3-16","sec":"判断","no":16,"type":"judge","tag":"统计","stem":"皮尔逊相关系数r值为0.85时，表明两变量之间存在高度负相关关系。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"r 的符号表示方向、绝对值表示强度。r = 0.85 > 0，是强正相关（一个变大另一个也变大）；负相关要求 r < 0。r 接近 −1 才是高度负相关。"},{"id":"s3-17","sec":"判断","no":17,"type":"judge","tag":"文档排版","stem":"将标题使用不同大纲级别的样式，就可以在目录上自动更新。（　　）","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"T","explain":"自动目录抓的是“大纲级别”（标题 1/2/3 样式或段落的大纲级别），不认你手动加粗放大的字号。只要标题套了对应级别样式，右键“更新域”就能刷新目录。"},{"id":"s3-18","sec":"判断","no":18,"type":"judge","tag":"文档排版","stem":"“页眉同前节”被勾选，表示本节与前一节的链接已经断开。（　　）","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"说反了：勾选“同前节”表示本节沿用前一节的页眉/页脚（仍链接在一起）；只有取消勾选，才断开链接、可以单独设置本节页眉。"},{"id":"s3-19","sec":"判断","no":19,"type":"judge","tag":"Python","stem":"Python是一种编译型语言，需要先将源代码编译成机器码才能运行。","options":[{"key":"T","text":"正确"},{"key":"F","text":"错误"}],"answer":"F","explain":"Python 是解释型语言：源码先编译成字节码（.pyc），再由 Python 虚拟机逐条解释执行，不直接生成机器码。C/C++ 才是典型的编译型语言。"},{"id":"s4-1","sec":"填空","no":1,"type":"fill","tag":"存储系统","stem":"存储层次结构的核心逻辑是利用______原理。","accept":["局部性原理","程序的局部性原理","局部性"],"explain":"CPU 与内存、内存与外存之间速度差几个数量级，靠“局部性原理”（时间局部性 + 空间局部性）把最近用过的数据放在更快更小的层级里，才能用可接受的成本接近最快的速度。"},{"id":"s4-2","sec":"填空","no":2,"type":"fill","tag":"DIKW模型","stem":"DIKW模型代表Data、Information、Knowledge和______四个层次。","accept":["智慧","Wisdom","wisdom","W"],"explain":"DIKW = Data（数据）→ Information（信息）→ Knowledge（知识）→ Wisdom（智慧）。数据是原始记录，信息是加工过的数据，知识是规律，智慧是运用规律做决策。"},{"id":"s4-3","sec":"填空","no":3,"type":"fill","tag":"大模型","stem":"大模型公司通常按照________来计费；你输入的提示词和模型输出的回答都会计入消耗。","accept":["token","Token","词元","Tokens"],"explain":"按 Token（词元）计费：输入和输出都算。中文大致 1 个汉字 ≈ 1–2 个 Token，所以长上下文、长回答都直接烧钱，这也是提示词要“说清楚但别啰嗦”的现实原因。","examChoice":"token"},{"id":"s4-4","sec":"填空","no":4,"type":"fill","tag":"智能体","stem":"智能体核心架构中，“大脑”对应的是________。","accept":["大语言模型","大模型","LLM","llm","语言模型"],"explain":"智能体通常拆成“大脑 + 感知 + 记忆 + 工具”：大脑是大语言模型，负责理解任务、规划步骤、决定调用哪个工具；工具负责真正执行。","examChoice":"大语言模型"},{"id":"s4-5","sec":"填空","no":5,"type":"fill","tag":"HTML结构","stem":"在HTML文档中，<div class=\"news-item\"><h3>标题</h3></div>的层级关系是div标签包含____标签。","accept":["h3"],"explain":"h3 嵌套在 div 内部，被 div 包含；div 是父元素，h3 是子元素。这类“父容器 + 标题”的结构正是爬虫提取列表页时最常解析的形态。"},{"id":"s4-6","sec":"填空","no":6,"type":"fill","tag":"SnowNLP","stem":"SnowNLP进行情感分析时，其核心算法是基于____分类方法，并且通常使用电商评论语料进行训练。","accept":["朴素贝叶斯","贝叶斯","Naive Bayes","naive bayes"],"explain":"SnowNLP 内置的是朴素贝叶斯分类器，用电商评论等带标注语料训练，输出 0–1 之间的情感概率（越接近 1 越正面）。"},{"id":"s4-7","sec":"填空","no":7,"type":"fill","tag":"低代码","stem":"百度秒哒平台的优势在于能够通过自然语言描述直接生成____，实现了零编程门槛的数据分析。","accept":["应用","应用程序","网页应用","Web应用","web应用","代码"],"explain":"秒哒（Miaoda）这类生成式低代码平台的卖点是“说人话就出应用”：用自然语言描述需求，平台直接生成可运行的应用/网页，不需要写代码。"},{"id":"s5-1","sec":"程序改错","no":1,"type":"code","tag":"Python模块","stem":"下面程序想用 math 模块求平方根，但运行报错。请找出并改正错误。\n注意：不可以增加或删除程序行，也不可以更改程序的结构。","code":"###########ERROR###########\nimport Math\n###########ERROR###########\nprint(Math.sqrt(16))\nprint(math.pi)","answerText":"import math\nprint(math.sqrt(16))\nprint(math.pi)","explain":"两处错：① Python 的模块名大小写敏感，数学模块是 math，不是 Math；② 导入名改了，调用处也必须跟着写成 math.sqrt(16)。最后一行 math.pi 本身没问题，不用动。"},{"id":"s5-2","sec":"程序改错","no":2,"type":"code","tag":"Python函数","stem":"下面函数想求列表的平均分并返回结果，但程序有两处错误。请找出并改正。\n注意：不可以增加或删除程序行，也不可以更改程序的结构。","code":"def average(scores):\n    total = 0\n    for s in scores:\n        ###########ERROR###########\n        total = s\n    avg = total / len(scores)\n    ###########ERROR###########\n    print(avg)\n\nresult = average([80, 90, 100])\nprint(\"平均分是：\", result)","answerText":"def average(scores):\n    total = 0\n    for s in scores:\n        total = total + s\n    avg = total / len(scores)\n    return avg","explain":"错误一：total = s 每轮都把总和覆盖成当前分数，累加根本不成立，应改成 total = total + s（或 total += s）。错误二：函数里只 print(avg) 不返回，外面 result 拿到的是 None，应改为 return avg。"},{"id":"s6-1","sec":"程序填空","no":1,"type":"code","tag":"Python循环","stem":"以下程序使用 for 循环和 continue 语句，输出列表中所有非空字符串。请补全空缺处的代码。\n注意：除要求填空的位置之外，请勿改动程序中的其他内容。","code":"words = [\"hello\", \"\", \"world\", \"\", \"python\"]\nfor word in words:\n    ###########FILL###########\n    if ________:\n        ###########FILL###########\n        ______________________\n    print(word)","answerText":"for word in words:\n    if word == \"\":\n        continue\n    print(word)","explain":"判断条件写 word == \"\"（或 not word），命中就 continue 跳过本轮、不执行后面的 print。若误用 break，会在第一个空串处直接结束整个循环，只能输出 hello。"},{"id":"s6-2","sec":"程序填空","no":2,"type":"code","tag":"Python数学","stem":"从键盘输入 4 个数字（空格分隔），依次赋给 x0、y0、x1、y1，计算两点间距离并保留 2 位小数输出。请补全空缺处的代码。\n注意：除要求填空的位置之外，请勿改动程序中的其他内容。","code":"ntxt = input(\"请输入4个数字(空格分隔):\")\n____________\nx0 = eval(nls[0])\ny0 = eval(nls[1])\nx1 = eval(nls[2])\ny1 = eval(nls[3])\nr = pow(pow(x1 - x0, 2) + pow(y1 - y0, 2), ________)\nprint(\"{:.2f}\".format(r))","answerText":"nls = ntxt.split()\n\nr = pow(pow(x1 - x0, 2) + pow(y1 - y0, 2), 0.5)","explain":"第一空把一行输入按空格切成列表：nls = ntxt.split()，后面才能用 nls[0]…nls[3]。第二空是开平方：pow(x, 0.5) 等价于 √x，写 1/2 也可以（Python 3 里 1/2 = 0.5）。注意 nls 必须在第一次用到之前就定义好。"}];
 const LS = META.storageKey || 'bdq_v1';
+const CUSTOM_KEY = LS + '_custom';
+
+let QUESTIONS = [];
+let SECTIONS = [];
+let customQs = loadCustom();
+
+function loadCustom(){
+  try{
+    const raw = localStorage.getItem(CUSTOM_KEY);
+    if(!raw) return [];
+    const a = JSON.parse(raw);
+    return Array.isArray(a) ? a : [];
+  }catch(e){ return []; }
+}
+function saveCustom(){
+  try{ localStorage.setItem(CUSTOM_KEY, JSON.stringify(customQs)); }catch(e){}
+}
+function rebuildQuestions(){
+  QUESTIONS = BUILTIN.slice();
+  customQs.forEach((q,i)=>{
+    const c = Object.assign({}, q);
+    c.sec = '我的题';
+    c.no = i + 1;
+    c.custom = true;
+    if(!c.id) c.id = 'u' + i;
+    QUESTIONS.push(c);
+  });
+  QUESTIONS.forEach((q,i)=>{ q._i = i; });
+  SECTIONS = [];
+  QUESTIONS.forEach(q=>{
+    let s = SECTIONS.find(x=>x.key===q.sec);
+    if(!s){ s = {key:q.sec, label:q.sec, count:0}; SECTIONS.push(s); }
+    s.count++;
+  });
+}
+rebuildQuestions();
 
 let state = loadState();
 function blankState(){
@@ -232,15 +323,6 @@ function save(){
   state.updated = Date.now();
   try{ localStorage.setItem(LS, JSON.stringify(state)); }catch(e){}
 }
-
-QUESTIONS.forEach((q,i)=>{ q._i = i; });
-
-const SECTIONS = [];
-QUESTIONS.forEach(q=>{
-  let s = SECTIONS.find(x=>x.key===q.sec);
-  if(!s){ s = {key:q.sec, label:q.sec, count:0}; SECTIONS.push(s); }
-  s.count++;
-});
 
 function isWrongbook(q){ return (state.wrong[q.id]||0) > 0 && (state.streak[q.id]||0) < 2; }
 function countWrong(){ return QUESTIONS.filter(isWrongbook).length; }
@@ -410,6 +492,7 @@ function cardHTML(q){
       <span class="pill">${typeLabel(q.type)}</span>
       ${q.tag?`<span class="pill tag">${esc(q.tag)}</span>`:''}
       ${wrongPill}${examPill}
+      ${q.custom ? '<button class="delq" id="btnDelQ">删除</button>' : ''}
       <button class="star ${starred?'on':''}" id="btnStarQ" title="收藏">${starred?'★':'☆'}</button>
     </div>`;
 
@@ -509,6 +592,12 @@ function bindCard(q){
     save();
     if(mode==='star') buildList(q.id);
     render();
+  };
+
+  const delBtn = document.getElementById('btnDelQ');
+  if(delBtn) delBtn.onclick = ()=>{
+    if(!confirm('删掉这道自己录的题？删了就找不回来了。')) return;
+    deleteCustom(q.id);
   };
 
   if(q.type==='code'){
@@ -637,7 +726,7 @@ document.getElementById('btnExport').onclick = ()=>{
     app: META.title || '刷题', version:1, exportedAt:new Date().toISOString(),
     stats:{ seen:countSeen(), total:QUESTIONS.length, wrong:countWrong(),
             right:QUESTIONS.reduce((a,q)=>a+(state.right[q.id]||0),0) },
-    state, wrongList
+    state, wrongList, custom: customQs
   };
   download('刷题记录-'+stamp()+'.json', JSON.stringify(payload,null,2), 'application/json');
 };
@@ -651,7 +740,15 @@ document.getElementById('fileIn').onchange = e=>{
       const s = obj.state || obj;
       if(!s || typeof s!=='object' || !s.seen) throw new Error('格式不对');
       for(const k of ['seen','right','wrong','streak','last','star','revealed']) if(!s[k]) s[k]={};
-      state = s; save(); redo = new Set(); sel = {}; buildList(); render();
+      state = s; save();
+      if(Array.isArray(obj.custom) && obj.custom.length){
+        const have = new Set(customQs.map(q=>q.id));
+        obj.custom.forEach(q=>{ if(q && q.id && !have.has(q.id)) customQs.push(q); });
+        saveCustom();
+        rebuildQuestions();
+      }
+      redo = new Set(); sel = {};
+      renderSecs(); buildList(); render();
       alert('导入成功');
     }catch(err){ alert('导入失败：'+err.message); }
   };
@@ -708,7 +805,259 @@ document.getElementById('btnPrint').onclick = ()=>{
   window.print();
 };
 
+/* ---------------- 录入新题 ---------------- */
+const modalEl = document.getElementById('modal');
+let pending = [];
+let toastTimer = null;
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('on'), 2400);
+}
+function openModal(){
+  modalEl.classList.add('on');
+  const ta = document.getElementById('pasteArea');
+  if(ta) setTimeout(()=>ta.focus(), 30);
+}
+function closeModal(){ modalEl.classList.remove('on'); }
+
+const RE_NUM = /^(\d{1,3})\s*[.．、)）]\s*(.*)$/;
+const RE_OPT = /^([A-Ha-h])\s*[.．、)）:：]\s*(.+)$/;
+const RE_ANS = /^(?:参考|正确)?答案\s*[:：]?\s*(.*)$/;
+const RE_EXP = /^(?:解析|详解|分析|说明|点评)\s*[:：]\s*(.*)$/;
+
+function parsePaper(text){
+  let t = String(text || '').replace(/\r\n?/g, '\n');
+  t = t.replace(/(【答案】|参考答案|正确答案|答案)\s*[:：]/g, '\n$1：');
+  t = t.replace(/(解析|详解|分析|说明|点评)\s*[:：]/g, '\n$1：');
+  const lines = t.split('\n');
+  const blocks = [];
+  let cur = null;
+  for(const raw of lines){
+    const line = raw.replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
+    if(!line){
+      if(cur) cur.push('');
+      continue;
+    }
+    const mNum = line.match(RE_NUM);
+    if(mNum && !RE_OPT.test(line)){
+      cur = [];
+      blocks.push(cur);
+      if(mNum[2].trim()) cur.push(mNum[2].trim());
+      continue;
+    }
+    if(!cur){ cur = []; blocks.push(cur); }
+    cur.push(line);
+  }
+  return blocks.map(blockToQ).filter(q => q && q.stem);
+}
+
+function blockToQ(lines){
+  const stem = [], opts = [], expl = [];
+  let ansRaw = '', phase = 'stem';
+  for(const raw of lines){
+    const s = raw.trim();
+    if(!s){
+      if(phase === 'expl') expl.push('');
+      else if(phase === 'stem' && stem.length) stem.push('');
+      continue;
+    }
+    let m;
+    if((m = s.match(RE_ANS))){ phase = 'ans'; ansRaw = (m[1] || '').trim(); continue; }
+    if((m = s.match(RE_EXP))){ phase = 'expl'; if(m[1]) expl.push(m[1].trim()); continue; }
+    if(phase !== 'expl' && (m = s.match(RE_OPT))){
+      phase = 'opt';
+      opts.push({key: m[1].toUpperCase(), text: m[2].trim()});
+      continue;
+    }
+    if(phase === 'opt' && opts.length){ opts[opts.length - 1].text += ' ' + s; continue; }
+    if(phase === 'ans'){ phase = 'expl'; expl.push(s); continue; }
+    if(phase === 'expl'){ expl.push(s); continue; }
+    stem.push(s);
+  }
+  const stemText = stem.join('\n').trim();
+  const explainText = expl.join('\n').trim();
+  if(!stemText) return null;
+
+  const optTexts = opts.map(o => o.text);
+  const a = ansRaw.replace(/\s/g, '').toUpperCase();
+  const letters = (a.match(/[A-H]/g) || []).filter((v, i, arr) => arr.indexOf(v) === i);
+  const judgeOpts = opts.length === 2 &&
+      /^(正确|对|√|T|TRUE|是)$/i.test(optTexts[0]) &&
+      /^(错误|错|×|F|FALSE|否)$/i.test(optTexts[1]);
+  const judgeAns = /^(正确|对|√|T|TRUE|是)$/i.test(ansRaw.trim()) ? 'T'
+                 : /^(错误|错|×|F|FALSE|否)$/i.test(ansRaw.trim()) ? 'F' : '';
+
+  if(judgeAns || judgeOpts){
+    let answer = judgeAns;
+    if(!answer && letters.length) answer = letters[0] === 'A' ? 'T' : letters[0] === 'B' ? 'F' : 'T';
+    return { type:'judge', stem:stemText, options:[{key:'T',text:'正确'},{key:'F',text:'错误'}],
+             answer:answer || 'T', explain:explainText };
+  }
+  if(opts.length && letters.length >= 2){
+    return { type:'multi', stem:stemText, options:opts, answer:letters.sort().join(''), explain:explainText };
+  }
+  if(opts.length >= 2){
+    return { type:'single', stem:stemText, options:opts, answer:letters[0] || '', explain:explainText };
+  }
+  return { type:'fill', stem:stemText, options:[], answer:ansRaw.trim(), explain:explainText };
+}
+
+function optionsToText(opts){
+  return (opts || []).map(o => o.key + '. ' + o.text).join('\n');
+}
+function parseOptionsText(txt){
+  const out = [];
+  String(txt || '').split('\n').forEach(l=>{
+    const m = l.trim().match(/^([A-Ha-h])\s*[.．、)）:：]\s*(.+)$/);
+    if(m) out.push({key: m[1].toUpperCase(), text: m[2].trim()});
+  });
+  return out;
+}
+function parseJudgeAnswer(ans){
+  const s = String(ans || '').trim();
+  if(/^(正确|对|√|T|TRUE|是)$/i.test(s)) return 'T';
+  if(/^(错误|错|×|F|FALSE|否)$/i.test(s)) return 'F';
+  const k = s.toUpperCase().replace(/[^A-H]/g, '')[0];
+  return k === 'A' ? 'T' : k === 'B' ? 'F' : '';
+}
+
+function renderPreview(){
+  const box = document.getElementById('preview');
+  if(!pending.length){
+    box.innerHTML = '';
+    document.getElementById('saveRow').style.display = 'none';
+    return;
+  }
+  box.innerHTML = `<div class="pv"><b>解析出 ${pending.length} 道题</b><span class="tip">　先核对，改好再入库</span></div>` +
+    pending.map((p, i)=>`<div class="pvc" data-i="${i}">
+      <div class="t">
+        <span class="pill">第 ${i + 1} 题</span>
+        <select class="ptype">
+          <option value="single"${p.type === 'single' ? ' selected' : ''}>单选</option>
+          <option value="multi"${p.type === 'multi' ? ' selected' : ''}>多选</option>
+          <option value="judge"${p.type === 'judge' ? ' selected' : ''}>判断</option>
+          <option value="fill"${p.type === 'fill' ? ' selected' : ''}>填空</option>
+        </select>
+        <button class="del" data-del="${i}">删掉这题</button>
+      </div>
+      <label>题干</label>
+      <textarea class="pstem">${esc(p.stem)}</textarea>
+      <label>选项（每行一个，形如 A. 内容）</label>
+      <textarea class="popts" ${p.type === 'judge' ? 'disabled' : ''}>${esc(p.type === 'judge' ? 'A. 正确\nB. 错误' : optionsToText(p.options))}</textarea>
+      <label>答案（单选 A；多选如 BCD；判断 正确/错误；填空直接写，多个用、分隔）</label>
+      <input class="ans pans" value="${esc(p.type === 'judge' ? (p.answer === 'T' ? '正确' : p.answer === 'F' ? '错误' : p.answer) : p.answer)}">
+      <label>解析</label>
+      <textarea class="pexp">${esc(p.explain)}</textarea>
+    </div>`).join('');
+  document.getElementById('saveRow').style.display = 'flex';
+  bindPreview();
+}
+
+function bindPreview(){
+  document.querySelectorAll('.pvc').forEach(card=>{
+    const i = +card.dataset.i;
+    card.querySelector('.ptype').onchange = e => { pending[i].type = e.target.value; renderPreview(); };
+    card.querySelector('.pstem').oninput = e => { pending[i].stem = e.target.value; };
+    card.querySelector('.popts').oninput = e => { pending[i]._optsText = e.target.value; };
+    card.querySelector('.pans').oninput = e => { pending[i].answer = e.target.value; };
+    card.querySelector('.pexp').oninput = e => { pending[i].explain = e.target.value; };
+    card.querySelector('.del').onclick = () => { pending.splice(i, 1); renderPreview(); };
+  });
+}
+
+function saveAll(){
+  if(!pending.length) return;
+  const errs = [], built = [];
+  pending.forEach((p, i)=>{
+    const n = i + 1;
+    const stem = (p.stem || '').trim();
+    const explain = (p.explain || '').trim();
+    if(!stem){ errs.push(`第 ${n} 题：题干是空的`); return; }
+    if(p.type === 'fill'){
+      const acc = String(p.answer || '').split(/[、,，;；\/]+/).map(s => s.trim()).filter(Boolean);
+      if(!acc.length){ errs.push(`第 ${n} 题：填空答案是空的`); return; }
+      built.push({type:'fill', stem, options:[], accept:acc, explain});
+      return;
+    }
+    if(p.type === 'judge'){
+      const a = parseJudgeAnswer(p.answer);
+      if(!a){ errs.push(`第 ${n} 题：判断答案要填「正确/错误」或 A/B`); return; }
+      built.push({type:'judge', stem, options:[{key:'T',text:'正确'},{key:'F',text:'错误'}], answer:a, explain});
+      return;
+    }
+    const opts = parseOptionsText(p._optsText != null ? p._optsText : optionsToText(p.options));
+    if(opts.length < 2){ errs.push(`第 ${n} 题：选项至少要两个，且每行要形如「A. 内容」`); return; }
+    const letters = String(p.answer || '').toUpperCase().replace(/[^A-H]/g, '');
+    const keys = opts.map(o => o.key);
+    if(!letters){ errs.push(`第 ${n} 题：答案没填`); return; }
+    if(!letters.split('').every(c => keys.includes(c))){ errs.push(`第 ${n} 题：答案 ${letters} 不在选项 ${keys.join('')} 里`); return; }
+    if(p.type === 'single' && letters.length > 1){ errs.push(`第 ${n} 题：单选题答案只能一个字母`); return; }
+    if(p.type === 'multi' && letters.length < 2){ errs.push(`第 ${n} 题：多选题答案至少两个字母`); return; }
+    built.push({type:p.type, stem, options:opts,
+                answer: p.type === 'multi' ? letters.split('').sort() : letters[0], explain});
+  });
+  if(errs.length){ alert('还有问题没改好：\n\n' + errs.join('\n')); return; }
+  const stamp = Date.now().toString(36);
+  built.forEach((q, i)=>{
+    q.id = 'u' + stamp + '-' + i;
+    q.examChoice = null;
+    customQs.push(q);
+  });
+  saveCustom();
+  rebuildQuestions();
+  renderSecs();
+  buildList();
+  render();
+  pending = [];
+  document.getElementById('pasteArea').value = '';
+  document.getElementById('preview').innerHTML = '';
+  document.getElementById('saveRow').style.display = 'none';
+  document.getElementById('parseMsg').textContent = '';
+  closeModal();
+  toast(`已加入 ${built.length} 道题，可在「我的题」里刷`);
+}
+
+document.getElementById('btnAddQ').onclick = openModal;
+document.getElementById('btnCloseModal').onclick = closeModal;
+modalEl.addEventListener('click', e => { if(e.target === modalEl) closeModal(); });
+document.getElementById('btnClearPaste').onclick = ()=>{
+  document.getElementById('pasteArea').value = '';
+  document.getElementById('preview').innerHTML = '';
+  document.getElementById('saveRow').style.display = 'none';
+  document.getElementById('parseMsg').textContent = '';
+  pending = [];
+};
+document.getElementById('btnParse').onclick = ()=>{
+  const txt = document.getElementById('pasteArea').value;
+  pending = parsePaper(txt);
+  const msg = document.getElementById('parseMsg');
+  if(!pending.length){
+    msg.textContent = '没解析出题目，检查一下选项是不是「A. 内容」这种写法';
+    document.getElementById('preview').innerHTML = '';
+    document.getElementById('saveRow').style.display = 'none';
+    return;
+  }
+  msg.textContent = `解析出 ${pending.length} 道题`;
+  renderPreview();
+};
+document.getElementById('btnSaveAll').onclick = saveAll;
+
+function deleteCustom(id){
+  customQs = customQs.filter(q => q.id !== id);
+  saveCustom();
+  rebuildQuestions();
+  renderSecs();
+  buildList();
+  render();
+  toast('已删除');
+}
+
 document.addEventListener('keydown', e=>{
+  if(modalEl.classList.contains('on')) return;
   if(e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
   if(!list.length) return;
   const q = list[idx];
